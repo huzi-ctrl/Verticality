@@ -71,7 +71,7 @@
 | :-: | :--- | :-: | :-: | :-: | :--- | :--- |
 | **1** | **M3 × 300 mm A2 Stainless Steel Allthread Rods (Pack of 2)**<br>*Cut into 3× 115 mm structural tie-rods clamping the 3-tier CanSat PETG airframe together.* | 1 | £3.70 | £3.70 | Amazon UK | [Amazon UK Link](https://amzn.eu/d/0aMMNgs8) |
 | **2** | **M3 A2 Stainless Steel Lifting Eye Bolt**<br>*Structural top anchor transferring parachute opening shock load directly to the 3 steel tie-rods.* | 1 | £2.15 | £2.15 | eBay UK | [eBay UK Link](https://www.ebay.co.uk/itm/323003622859) |
-| **3** | **Ripstop Nylon Fabric 0.5 m × 1.5 m (Bright Orange)**<br>*Lightweight ripstop fabric to construct the 38 cm octo-annular parachute canopy.* | 1 | £3.15 | £3.15 | eBay UK | [eBay UK Link](https://www.ebay.co.uk/itm/124789110629) |
+| **3** | **Ripstop Nylon Fabric 0.5 m × 1.5 m (Bright Orange)**<br>*Lightweight ripstop fabric to construct the ~33 cm octo-annular parachute canopy (sized for the 10 m/s minimum descent rate).* | 1 | £3.15 | £3.15 | eBay UK | [eBay UK Link](https://www.ebay.co.uk/itm/124789110629) |
 | **4** | **Heavy-Duty Ball-Bearing Swivels Size 2/4 (Pack of 10)**<br>*35 kg test breaking strain swivels preventing parachute shroud lines from twisting during descent.* | 1 | £3.39 | £3.39 | eBay UK | [eBay UK Link](https://www.ebay.co.uk/itm/122172655412) |
 | **5** | **TowerPro MG90S Micro Metal-Gear 180° Servo**<br>*Actuator mechanism to release the 3 spring-loaded landing legs before touchdown.* | 1 | £3.31 | £3.31 | eBay UK | [eBay UK Link](https://www.ebay.co.uk/itm/188944133546) |
 | **6** | **10k Ω NTC High-Precision Thin-Film Thermistors (Pack of 2)**<br>*Precision temperature probes monitoring Chamber A (heated) and Chamber B (unheated) biology.* | 1 | £1.99 | £1.99 | eBay UK | [eBay UK Link](https://www.ebay.co.uk/itm/172602710821) |
@@ -87,7 +87,7 @@ The following materials will be sourced directly from existing school D&T worksh
 1. **Sterile Seawater Base:** School biology lab supply (distilled water + 35 g/L aquarium marine salt).
 2. **Growth Light & 12:12 Timer:** Standard school laboratory fluorescent/LED grow lamp.
 3. **Specimen Vials & Syringes:** 5 ml sterile polycarbonate sample vials and transfer pipettes.
-4. **3D-Printing Filament:** PETG and TPU filament from school D&T 3D printers for the outer cylindrical hull and 3 landing legs.
-5. **Fasteners:** M3 stainless steel Nyloc lock nuts and M3 washers from workshop stock.
-6. **Recovery Cordage:** 550 military-spec paracord for parachute bridle and shroud lines.
-7. **Ballast:** Scrap steel washers/nuts (~62 g) mounted in the lower battery hatch to position center of gravity below the leg pivot plane.
+4. **3D-Printing Filament:** PETG filament from school D&T 3D printers for the outer cylindrical hull and 3 landing legs (a bright fluorescent colour for the outside parts, so the CanSat can be found after landing).
+5. **Fasteners:** M3 stainless steel Nyloc lock nuts and M3 washers, plus 6 M3 × 8 countersunk screws and 6 M3 hex nuts for the shell joints, from workshop stock.
+6. **Recovery Cordage:** Kite line or thin braided nylon cord for the 8 parachute shroud lines (the launch provider advises against paracord on small parachutes).
+7. **Ballast:** Scrap steel washers/nuts (~37 g) potted in epoxy in the base to keep the centre of gravity low.

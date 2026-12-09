@@ -1,0 +1,19 @@
+ID,Part,Qty,Material,Colour,Print orientation,Layer (mm),Walls / infill,Supports,Bed footprint x height (mm),Mass each (g),STEP,STL
+VT-01,shell,1,PETG,fluorescent orange (or pink / yellow),as installed (bottom face down),0.2,solid wall (5 perimeters),none,64 x 64 x 106,49.5,step/VT-01_shell.step,stl/VT-01_shell.stl
+VT-02,base,1,PETG,fluorescent orange (or pink / yellow),upside down (top face on the bed),0.2,100% (it is ballast too),none,64 x 64 x 10,18.6,step/VT-02_base.step,stl/VT-02_base.stl
+VT-03,leg,3,PETG,fluorescent orange (or pink / yellow),"on its side, tongue face down",0.2,"100%, 0.2 layers",none,11 x 37 x 8,1.5,step/VT-03_leg.step,stl/VT-03_leg.stl
+VT-04,hub axle,3,PETG,any,"standing, D-stub up",0.15,100%,none,3 x 3 x 13,0.1,step/VT-04_hub_axle.step,stl/VT-04_hub_axle.stl
+VT-04M,hub axle mirror,3,PETG,any,"standing, D-stub up",0.15,100%,none,3 x 3 x 13,0.1,step/VT-04M_hub_axle_mirror.step,stl/VT-04M_hub_axle_mirror.stl
+VT-05,crush foot,3,PETG,fluorescent yellow (or any bright colour),"socket end down, spikes up",0.2,"1 wall, gyroid 25/30/35% to tune, no top skin",none,4 x 8 x 18,0.4,step/VT-05_crush_foot.step,stl/VT-05_crush_foot.stl
+VT-06,spiral spring,6,PETG,any,flat,0.15,"0.45 line width, thin walls on",none,8 x 7 x 3,0.1,step/VT-06_spiral_spring.step,stl/VT-06_spiral_spring.stl
+VT-07,lock finger,3,PETG,any,beam face down (tooth up),0.15,100%,none,6 x 10 x 2,0.0,step/VT-07_lock_finger.step,stl/VT-07_lock_finger.stl
+VT-08,latch ring,1,PETG,any,as installed (bottom face down),0.2,"100%, tree supports under the band only",tree supports under the band only (keep them off the teeth),56 x 56 x 14,1.9,step/VT-08_latch_ring.step,stl/VT-08_latch_ring.stl
+VT-09,pinion,1,PETG (or PLA),any,hub end down (horn pocket on the bed),0.12,"100%, 0.12 layers",none,14 x 14 x 7,0.6,step/VT-09_pinion.step,stl/VT-09_pinion.stl
+VT-10,lower bulkhead,1,PETG,any,upside down (top face on the bed),0.2,"4 walls, 40% infill",none,59 x 59 x 16,7.4,step/VT-10_lower_bulkhead.step,stl/VT-10_lower_bulkhead.stl
+VT-11,bio-chamber block,1,PETG,black (light-tight),as installed (bottom face down),0.2,"2 walls, gyroid 18%",none,59 x 59 x 46,44.4,step/VT-11_bio-chamber_block.step,stl/VT-11_bio-chamber_block.stl
+VT-12A,vial sleeve A,1,PETG,black (light-tight),as installed (bottom face down),0.2,"100%, thin walls on",none,14 x 14 x 42,2.9,step/VT-12A_vial_sleeve_A.step,stl/VT-12A_vial_sleeve_A.stl
+VT-12B,vial sleeve B,1,PETG,black (light-tight),as installed (bottom face down),0.2,"100%, thin walls on",none,14 x 14 x 42,3.0,step/VT-12B_vial_sleeve_B.step,stl/VT-12B_vial_sleeve_B.stl
+VT-13,upper bulkhead,1,PETG,black (light-tight),as installed (bottom face down),0.2,"4 walls, 40% infill",none,59 x 59 x 3,9.1,step/VT-13_upper_bulkhead.step,stl/VT-13_upper_bulkhead.stl
+VT-14,spacer 4.8,3,PETG,any,as installed (bottom face down),0.2,100%,none,6 x 6 x 5,0.1,step/VT-14_spacer_4p8.step,stl/VT-14_spacer_4p8.stl
+VT-15,spacer 10.6,3,PETG,any,as installed (bottom face down),0.2,100%,none,6 x 6 x 11,0.3,step/VT-15_spacer_10p6.step,stl/VT-15_spacer_10p6.stl
+VT-16,top cap,1,PETG,fluorescent orange (or pink / yellow),upside down (top face on the bed),0.2,100% - it is the parachute bulkhead,none,64 x 64 x 12,18.3,step/VT-16_top_cap.step,stl/VT-16_top_cap.stl

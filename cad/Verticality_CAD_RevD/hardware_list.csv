@@ -1,0 +1,20 @@
+Item,Qty,Notes,Source
+"M3 A2 threaded rod (cut from 2x 300 mm pack, Amazon UK)",3,"80.8 mm long, deburr ends",BOM row 33 (Amazon UK)
+M3 A2 stainless nyloc nuts + flat washers,7,"3 under lower bulkhead, 3 in cap counterbores, 1 + washer under the eyebolt floor",BOM row 40 (School Lab Stock)
+"M3 x 8 countersunk screws, ISO 10642 / DIN 7991, steel (A2 or 8.8)",6,"Rev D shell joints: 3 cap->shell at Z104, 3 shell->base at Z6; heads sit flush inside D64; bring 4 spares","NEW - BOM row 40 (School / Lab Stock, or any ~3 GBP pack)"
+"M3 hex nuts, ISO 4032 (2.4 mm thick)",6,captive in the cap nut traps (push in from inside) and the base slots (drop in from the top); bring 4 spares,NEW - BOM row 40 (School / Lab Stock)
+M3 A2 stainless lifting eye bolt,1,"collar straight on the 5 mm cap floor, washer + nyloc underneath; shank cut to 10.5 mm below the collar (tip at Z93.3, 1 mm over U1). Shank shorter than 10.5 mm: use a plain M3 nut + thread-locker instead of the nyloc",BOM row 34 (eBay UK 323003622859)
+1.75 mm PETG filament cross-pins,3,"foot cross-pins only, cut flush (~3.4 mm). The shell joints are steel screws since Rev D",BOM row 39 (School PETG filament)
+"Fluorescent PETG filament (orange, pink or yellow)",1,"shell, base, legs, feet and cap: Launch Access ask for bright un-natural colours, never black or green. No spool? Wrap the shell in fluorescent vinyl tape (D64.2 still fits)",BOM row 39 (School filament stock)
+Parachute: ripstop canopy about 33 cm + 8 shroud lines + barrel swivel,1,"cut the canopy so descent is >= 10 m/s: 33 cm is about 10 m/s by the PDR drag estimate (38 cm gives only 8.7); measure, and trim towards 30 cm if slower than 10. Legs are designed for 10 m/s, so stay near 10-12; 8 lines of kite line or thin braided nylon, NOT paracord or fishing line; swivel or screw-gate link on the eyebolt, never a keyring","BOM rows 31, 32, 41"
+Scrap steel ballast + epoxy,1,"about 37 g, potted flush in the base underside pocket (weigh build first)",BOM row 42 (School Workshop Stock)
+TowerPro MG90S 180-deg metal-gear servo + 2 screws + horn,1,cut single-arm horn to 9 x 5 stub; 88.0 deg travel LOCK->RELEASE,BOM row 30 (eBay UK 188944133546)
+103450 3.7V 2000mAh protected LiPo cell (JST-PH 2.0),1,check polarity & fit inside 34.8 x 50.8 mm shell reliefs,BOM row 28 (AliExpress 1005002919536938)
+SOFNG SS-12D00-G3 SPDT slide switch (LCSC C22355741),1,"8.8x3.9x4.2 mm body, 3.0 mm knob recessed at 180 deg, drop of CA",BOM row 23 (LCSC C22355741)
+Yageo MFR2WSJT-73-15R 15 Ohm 2W axial heater (LCSC C176558),1,D4.5 x 11.5 mm in Chamber A bore with thermal paste,BOM row 24 (LCSC C176558)
+BAT Wireless BW433SNX21-5W2 433MHz spring antenna + U.FL pigtail,1,D5.0 x 21.0 mm coil in cap saddle + U.FL coax to Ra-02 (U5),BOM rows 22 & 36 (LCSC C496554 + eBay)
+Adafruit ADXL375 +-200g breakout + GY-BMP280-3.3 barometer,1,ADXL375 in VT-13 pocket; BMP280 inverted (inward overhang) on U6,BOM rows 25 & 26 (eBay UK)
+TSL2591 light sensor modules (x2) + 10k NTC thermistors (x2),2,19x16x1 mm TSL modules + thin-film NTCs in Chambers A & B,BOM rows 27 & 35 (eBay UK + AliExpress)
+1.5 / 2.0 mL screw-cap sterile sample vials (D10.8 x 40 mm),2,Pyrocystis culture in Chamber A (heated) & Chamber B (control),BOM rows 37-39 (Darwin Bio + School Lab)
+JST-PH 2-wire battery lead / extension (~110 mm),1,routes battery up 120/240 deg riser to J1 (LCSC C131337),Make from Lab Stock wire + JST-PH
+Black RTV silicone / light-tight putty + thermal paste + 0.5mm EVA foam,1,seal wire channels & TSL pockets light-tight; paste on R8; thin pad over LiPo,School Lab / Prep Room consumables

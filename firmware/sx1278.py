@@ -48,7 +48,8 @@ class SX1278:
     IRQ_RX_DONE_MASK = 0x40
     IRQ_PAYLOAD_CRC_ERROR_MASK = 0x20
 
-    def __init__(self, spi, cs, rst, dio0=None, freq_mhz=433.175, tx_power_dbm=17):
+    def __init__(self, spi, cs, rst, dio0=None, freq_mhz=433.175, tx_power_dbm=10):
+        # tx_power_dbm defaults to +10 dBm: the UK 433.05-434.79 MHz licence-exempt limit is 10 mW e.r.p.
         self.spi = spi
         self.cs = cs
         self.rst = rst
@@ -70,7 +71,7 @@ class SX1278:
 
         # BW=125 kHz (0x70), CR=4/5 (0x02), Explicit Header (0x00)
         self._write_reg(self.REG_MODEM_CONFIG_1, 0x72)
-        # SF=8 (0x80), CRC On (0x04) -> ~120 ms airtime for 34-byte frame (PDR Section 2.1)
+        # SF=8 (0x80), CRC On (0x04) -> ~134 ms airtime for a 34-byte frame (8-symbol preamble, explicit header)
         self._write_reg(self.REG_MODEM_CONFIG_2, 0x84)
         # Private CanSat SyncWord
         self._write_reg(self.REG_SYNC_WORD, 0x12)
