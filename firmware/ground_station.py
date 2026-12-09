@@ -1,5 +1,5 @@
 """
-CanSat Team Verticality - 433.175 MHz LoRa Ground Station Receiver
+CanSat Team Verticality - LoRa Ground Station Receiver (channel set by LORA_CHANNEL below)
 Decodes the 34-byte little-endian binary telemetry frame (PDR Appendix D),
 verifies the 16-bit CRC-CCITT checksum (skipping corrupted frames without crashing
 per PDR Test T7), logs two redundant CSV copies, and streams decoded telemetry over USB serial.
@@ -17,6 +17,11 @@ PIN_RA_MOSI = 19
 PIN_RA_RESET = 20
 PIN_RA_DIO0 = 21
 PIN_LED = 25
+
+# Radio channel - must match LORA_CHANNEL in main.py (same table). Change both if Launch Access ask you to move.
+LORA_CHANNELS_MHZ = (433.175, 433.475, 433.775, 434.075, 434.375)
+LORA_CHANNEL = 0
+LORA_FREQ_MHZ = LORA_CHANNELS_MHZ[LORA_CHANNEL]
 
 TELEM_STRUCT_FULL = "<HBIIhhhIIHHHBH"
 FRAME_LEN_BYTES = 34
@@ -104,10 +109,11 @@ def main():
         cs=Pin(PIN_RA_CS, Pin.OUT, value=1),
         rst=Pin(PIN_RA_RESET, Pin.OUT, value=1),
         dio0=Pin(PIN_RA_DIO0, Pin.IN),
-        freq_mhz=433.175,
+        freq_mhz=LORA_FREQ_MHZ,
     )
     lora.start_rx_continuous()
-    print("CanSat Ground Station Listening on 433.175 MHz (SF8, BW125kHz, CR4/5, 34B binary+CRC16)...")
+    print("CanSat Ground Station listening on channel %d: %.3f MHz (SF8, BW125kHz, CR4/5, 34B binary+CRC16)..."
+          % (LORA_CHANNEL, LORA_FREQ_MHZ))
 
     header = (
         "pkt_num,state,mission_time_ms,pressure_pa,air_temp_c,chamber_a_c,chamber_b_c,"

@@ -1,0 +1,131 @@
+== interference
+flight pairs 292 overlaps 7 unplanned 0
+    {'a': 'base', 'b': 'L1 finger', 'vol_mm3': 0.03, 'planned': True}
+    {'a': 'base', 'b': 'L2 finger', 'vol_mm3': 0.03, 'planned': True}
+    {'a': 'base', 'b': 'L3 finger', 'vol_mm3': 0.03, 'planned': True}
+    {'a': 'block', 'b': 'sleeve A', 'vol_mm3': 0.248, 'planned': True}
+    {'a': 'block', 'b': 'sleeve B', 'vol_mm3': 0.248, 'planned': True}
+    {'a': 'sleeve A', 'b': 'vial A', 'vol_mm3': 0.287, 'planned': True}
+    {'a': 'sleeve B', 'b': 'vial B', 'vol_mm3': 0.287, 'planned': True}
+deployed pairs 260 overlaps 7 unplanned 0
+    {'a': 'base', 'b': 'L1 finger', 'vol_mm3': 0.03, 'planned': True}
+    {'a': 'base', 'b': 'L2 finger', 'vol_mm3': 0.03, 'planned': True}
+    {'a': 'base', 'b': 'L3 finger', 'vol_mm3': 0.03, 'planned': True}
+    {'a': 'block', 'b': 'sleeve A', 'vol_mm3': 0.248, 'planned': True}
+    {'a': 'block', 'b': 'sleeve B', 'vol_mm3': 0.248, 'planned': True}
+    {'a': 'sleeve A', 'b': 'vial A', 'vol_mm3': 0.287, 'planned': True}
+    {'a': 'sleeve B', 'b': 'vial B', 'vol_mm3': 0.287, 'planned': True}
+   28s
+== envelope
+{'max_radius': 32.0, 'max_radius_part': 'shell', 'z_min': 0.0, 'z_max': 112.65, 'diameter': 64.0, 'height': 112.65, 'can': {'d': 66.0, 'h': 115.0}, 'ok': True}
+   4s
+== sweep
+leg 1 angles 33 hits []
+leg 2 angles 33 hits []
+leg 3 angles 33 hits []
+locked blocks [(0.5, 0.294), (1.0, 4.201), (2.0, 12.255), (4.0, 14.724)] stop [(150.5, 1.831), (151.0, 3.662), (152.0, 7.326)]
+   151s
+== ring
+ring clear True max gear overlap 0.0006 min gap 0.0
+   42s
+== finger
+{'relaxed_stowed': True, 'locked_open': True, 'max_deflection': 0.9, 'beam_free_len': 7.45, 'stiffness_N_per_mm': 1.05, 'force_N': 0.95, 'strain_pct': 1.7, 'friction_torque_Nmm': 0.85}
+  defl [(0.0, 0.0), (15.0, 0.899), (30.0, 0.838), (45.0, 0.895), (60.0, 0.9), (75.0, 0.9), (90.0, 0.9), (105.0, 0.9), (120.0, 0.9), (135.0, 0.899), (150.0, 0.0)]
+   0s
+== clearance
+  latch ring         battery             0.771
+  latch ring         servo               4.154
+  latch ring         pinion              0.000
+  pinion             lower bulkhead      0.405
+  pinion             shell               3.751
+  latch ring         lower bulkhead      0.300
+  latch ring         shell               0.000
+  L1 leg             latch ring          0.200
+  L2 leg             latch ring          0.200
+  L3 leg             latch ring          0.200
+  servo              battery             0.500
+  servo              lower bulkhead      0.100
+  battery            shell               0.200
+  battery            base                0.000
+  battery            L1 leg              1.810
+  battery            L2 leg              1.810
+  battery            L3 leg              0.300
+  L1 leg             shell               0.300
+  L1 leg             base                0.197
+  L1 leg             lower bulkhead      0.500
+  L1 foot            block               0.150
+  L1 foot            shell               0.300
+  L3 foot            block               0.150
+  pcb c22            cap                 2.716
+  pcb bmp            cap                 2.256
+  pcb bmp            shell               6.495
+  pcb j1             cap                 4.541
+  pcb u3             cap                 4.520
+  pcb ra02           cap                 4.200
+  eyebolt            pcb u1              1.000
+  eyebolt            pcb                 1.900
+  adxl375            pcb                 2.000
+  adxl375            pcb u3_leads        4.373
+  antenna            pcb ra02            7.350
+  antenna            rod 210             8.237
+  antenna            cap nut 270         4.530
+  cap nut 150        pcb bmp             4.883
+  cap nut 30         pcb j1              8.611
+  cap                pcb bmp             2.256
+  cap screw 30       shell               0.141
+  cap nut 30         cap                 0.020
+  base nut 90        battery             0.825
+  base screw 90      ballast             1.850
+  base screw 210     ballast             1.850
+  base nut 90        base                0.020
+  base screw 90      shell               0.141
+  eyebolt            pcb u2              4.435
+  eyebolt            cap                 0.020
+  nut 0              servo               2.300
+  nut 0              latch ring          1.125
+  nut 2              latch ring          1.125
+  nut 4              latch ring          1.125
+  block              L2 foot             0.150
+  switch             battery             4.813
+  switch             servo              11.450
+  switch             latch ring          1.850
+  sleeve A           heater              1.300
+  vial A             tsl A               3.000
+  vial B             tsl B               3.000
+  L1 hub+            base                0.250
+  L1 spring+         base                0.271
+  L1 finger          L1 leg              0.100
+  L1 finger          base                0.000
+  lower bulkhead     block               0.000
+  cap                pcb                 7.400
+   22s
+== print
+  VT-01 shell              bed [64.0, 64.0, 106.0] wt True steep     9.3 flat   109.9 thick p1 1.50 min 0.00  <0.8  0.4%  <0.42 0.12%
+  VT-02 base               bed [64.0, 63.7, 10.0] wt True steep   154.2 flat   531.2 thick p1 0.36 min 0.00  <0.8  4.1%  <0.42 1.13%
+  VT-03 leg                bed [11.0, 37.0, 8.0]  wt True steep     1.9 flat     5.1 thick p1 0.75 min 0.01  <0.8  1.6%  <0.42 0.15%
+  VT-04 hub axle           bed [3.2, 3.2, 12.7]   wt True steep     0.0 flat     0.0 thick p1 0.27 min 0.00  <0.8  3.2%  <0.42 1.60%
+  VT-04M hub axle mirror   bed [3.2, 3.2, 12.7]   wt True steep     0.0 flat     0.0 thick p1 0.28 min 0.00  <0.8  3.4%  <0.42 1.58%
+  VT-05 crush foot         bed [3.6, 8.0, 18.4]   wt True steep     1.9 flat     9.5 thick p1 0.35 min 0.03  <0.8 20.9%  <0.42 1.93%
+  VT-06 spiral spring      bed [8.5, 7.4, 3.0]    wt True steep     0.0 flat     0.0 thick p1 0.45 min 0.14  <0.8 85.7%  <0.42 0.07%
+  VT-07 lock finger        bed [6.2, 10.1, 2.0]   wt True steep     0.0 flat     0.0 thick p1 0.70 min 0.70  <0.8 33.7%  <0.42 0.00%
+  VT-08 latch ring         bed [56.4, 56.4, 13.5] wt True steep     0.0 flat   206.5 thick p1 0.99 min 0.13  <0.8  0.7%  <0.42 0.08%
+  VT-09 pinion             bed [14.0, 14.0, 6.8]  wt True steep     0.0 flat    69.4 thick p1 0.42 min 0.40  <0.8  5.2%  <0.42 1.08%
+  VT-10 lower bulkhead     bed [59.4, 59.0, 15.5] wt True steep     5.2 flat     1.2 thick p1 1.30 min 0.12  <0.8  0.2%  <0.42 0.10%
+  VT-11 bio-chamber block  bed [59.4, 59.4, 46.0] wt True steep     3.9 flat    38.9 thick p1 1.00 min 0.00  <0.8  0.3%  <0.42 0.22%
+  VT-12A vial sleeve A     bed [14.3, 14.3, 41.5] wt True steep     7.0 flat     9.6 thick p1 0.70 min 0.01  <0.8 16.3%  <0.42 0.30%
+  VT-12B vial sleeve B     bed [14.3, 14.3, 41.5] wt True steep     7.0 flat     1.8 thick p1 0.70 min 0.02  <0.8 15.4%  <0.42 0.17%
+  VT-13 upper bulkhead     bed [59.3, 59.4, 3.0]  wt True steep     0.0 flat     0.0 thick p1 1.20 min 0.22  <0.8  0.1%  <0.42 0.03%
+  VT-14 spacer 4.8         bed [6.0, 6.0, 4.8]    wt True steep     0.0 flat     0.0 thick p1 1.30 min 1.30  <0.8  0.0%  <0.42 0.00%
+  VT-15 spacer 10.6        bed [6.0, 6.0, 10.6]   wt True steep     0.0 flat     0.0 thick p1 1.30 min 1.30  <0.8  0.0%  <0.42 0.00%
+  VT-16 top cap            bed [64.0, 64.0, 12.2] wt True steep    17.7 flat   285.3 thick p1 0.77 min 0.01  <0.8  1.3%  <0.42 0.42%
+   16s
+== mass
+{'printed_g': 163.8, 'bought_g': 107.4, 'no_ballast_g': 271.3, 'parachute_g': 20.0, 'ballast_needed_g': 48.7, 'ballast_capacity_g': 37.2, 'ballast_used_g': 37.2, 'can_mass_g': 308.5, 'total_with_parachute_g': 328.5, 'com_z': 46.4, 'feet': [[37.8, 17.2, -39.7], [-33.8, 24.1, -39.7], [-4.0, -41.3, -39.7]], 'foot_circle_d': 83.0, 'ground_clearance': 39.7, 'tip_on_legs': 13.5, 'tip_on_legs_crushed': 15.3, 'tip_on_base': 34.6}
+   2s
+== mech
+{'material': 'PETG', 'modulus_MPa': 1950.0, 'spring_len': 45.6, 'spring_t': 0.45, 'spring_torque_leg_open': 1.95, 'spring_torque_leg_90': 3.99, 'spring_torque_leg_stowed': 7.05, 'spring_stress_stowed': 34.8, 'spring_stress_limit': 45.0, 'buckling_N': 239.0, 'crush_N': (120.0, 160.0), 'hook_force_N': 0.28, 'ring_friction_Nmm': 7.9, 'servo_torque_needed_Nmm': 2.0, 'servo_torque_avail_Nmm': 130, 'pinion_turn_deg': 88.0, 'ring_turn_deg': 22.0, 'gear_contact_ratio': 1.7, 'landing_energy_J_10ms': 16.2, 'seat_clearance': 0.2, 'hub_journal_gap': 0.25}
+   0s
+== joints
+{'g_load': 90, 'hang_below_cap_g': 155.2, 'hang_below_base_g': 103.4, 'per_cap_screw_N': 45.7, 'per_base_screw_N': 30.4, 'eyebolt_N': 272.0, 'shell_bearing_MPa': 7.6, 'edge_distance_cap': 4.0, 'edge_distance_base': 4.0, 'tearout_area_cap_mm2': 6.2, 'tearout_capacity_cap_N': [93.0, 155.0], 'tearout_area_base_mm2': 6.2, 'tearout_capacity_base_N': [93.0, 155.0], 'tau_assumed_MPa': (15.0, 25.0), 'revc_pin_shear_capacity_N': 72.0, 'revc_pin_margin': 1.58, 'revd_margin': [2.04, 3.39], 'eye_floor_t': 5.0, 'eye_floor_punch_area_mm2': 110.0, 'eye_floor_capacity_N': [1649.0, 2749.0], 'tug_test_kg': 27.8}
+   0s
+exit 0

@@ -1,0 +1,2014 @@
+{
+ "interference": {
+  "flight": {
+   "pairs_checked": 292,
+   "items": 87,
+   "overlaps": [
+    {
+     "a": "base",
+     "b": "L1 finger",
+     "vol_mm3": 0.03,
+     "planned": true
+    },
+    {
+     "a": "base",
+     "b": "L2 finger",
+     "vol_mm3": 0.03,
+     "planned": true
+    },
+    {
+     "a": "base",
+     "b": "L3 finger",
+     "vol_mm3": 0.03,
+     "planned": true
+    },
+    {
+     "a": "block",
+     "b": "sleeve A",
+     "vol_mm3": 0.248,
+     "planned": true
+    },
+    {
+     "a": "block",
+     "b": "sleeve B",
+     "vol_mm3": 0.248,
+     "planned": true
+    },
+    {
+     "a": "sleeve A",
+     "b": "vial A",
+     "vol_mm3": 0.287,
+     "planned": true
+    },
+    {
+     "a": "sleeve B",
+     "b": "vial B",
+     "vol_mm3": 0.287,
+     "planned": true
+    }
+   ],
+   "unplanned": []
+  },
+  "deployed": {
+   "pairs_checked": 260,
+   "items": 87,
+   "overlaps": [
+    {
+     "a": "base",
+     "b": "L1 finger",
+     "vol_mm3": 0.03,
+     "planned": true
+    },
+    {
+     "a": "base",
+     "b": "L2 finger",
+     "vol_mm3": 0.03,
+     "planned": true
+    },
+    {
+     "a": "base",
+     "b": "L3 finger",
+     "vol_mm3": 0.03,
+     "planned": true
+    },
+    {
+     "a": "block",
+     "b": "sleeve A",
+     "vol_mm3": 0.248,
+     "planned": true
+    },
+    {
+     "a": "block",
+     "b": "sleeve B",
+     "vol_mm3": 0.248,
+     "planned": true
+    },
+    {
+     "a": "sleeve A",
+     "b": "vial A",
+     "vol_mm3": 0.287,
+     "planned": true
+    },
+    {
+     "a": "sleeve B",
+     "b": "vial B",
+     "vol_mm3": 0.287,
+     "planned": true
+    }
+   ],
+   "unplanned": []
+  }
+ },
+ "envelope": {
+  "max_radius": 32.0,
+  "max_radius_part": "shell",
+  "z_min": 0.0,
+  "z_max": 112.65,
+  "diameter": 64.0,
+  "height": 112.65,
+  "can": {
+   "d": 66.0,
+   "h": 115.0
+  },
+  "ok": true
+ },
+ "sweep": {
+  "L1": {
+   "angles": 33,
+   "clear": true,
+   "hits": []
+  },
+  "L2": {
+   "angles": 33,
+   "clear": true,
+   "hits": []
+  },
+  "L3": {
+   "angles": 33,
+   "clear": true,
+   "hits": []
+  },
+  "running_clearance_L1": [
+   [
+    5.0,
+    0.197,
+    0.3
+   ],
+   [
+    15.0,
+    0.198,
+    0.3
+   ],
+   [
+    25.0,
+    0.197,
+    0.3
+   ],
+   [
+    35.0,
+    0.198,
+    0.3
+   ],
+   [
+    45.0,
+    0.197,
+    0.3
+   ],
+   [
+    55.0,
+    0.197,
+    0.3
+   ],
+   [
+    65.0,
+    0.198,
+    0.3
+   ],
+   [
+    75.0,
+    0.197,
+    0.3
+   ],
+   [
+    85.0,
+    0.198,
+    0.768
+   ],
+   [
+    95.0,
+    0.198,
+    1.052
+   ],
+   [
+    105.0,
+    0.197,
+    1.189
+   ],
+   [
+    115.0,
+    0.198,
+    1.462
+   ],
+   [
+    125.0,
+    0.197,
+    1.865
+   ],
+   [
+    135.0,
+    0.198,
+    2.407
+   ],
+   [
+    145.0,
+    0.197,
+    2.706
+   ],
+   [
+    146.0,
+    0.198,
+    2.705
+   ],
+   [
+    147.0,
+    0.167,
+    2.706
+   ],
+   [
+    148.0,
+    0.112,
+    2.707
+   ],
+   [
+    149.0,
+    0.056,
+    2.709
+   ],
+   [
+    149.5,
+    0.028,
+    2.708
+   ]
+  ],
+  "locked_ring_blocks_opening": [
+   [
+    0.5,
+    0.294
+   ],
+   [
+    1.0,
+    4.201
+   ],
+   [
+    2.0,
+    12.255
+   ],
+   [
+    4.0,
+    14.724
+   ]
+  ],
+  "stop_blocks_overtravel": [
+   [
+    150.5,
+    1.831
+   ],
+   [
+    151.0,
+    3.662
+   ],
+   [
+    152.0,
+    7.326
+   ]
+  ]
+ },
+ "ring": {
+  "rows": [
+   {
+    "t": 0.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0006,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 1.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0003,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 2.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 3.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0003,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 4.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0005,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 5.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0001,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 6.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 7.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0005,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 8.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0005,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 9.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 10.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0001,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 11.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0005,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 12.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0003,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 13.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 14.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0003,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 15.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0006,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 16.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0003,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 17.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 18.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0003,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 19.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0005,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 20.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0001,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 21.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0,
+    "ring_pinion_gap": 0.0
+   },
+   {
+    "t": 22.0,
+    "hits": [],
+    "ring_pinion_overlap": 0.0005,
+    "ring_pinion_gap": 0.0
+   }
+  ],
+  "clear": true,
+  "max_gear_overlap": 0.0006,
+  "min_gear_gap": 0.0
+ },
+ "finger": {
+  "deflection_vs_angle": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    2.5,
+    0.811
+   ],
+   [
+    5.0,
+    0.839
+   ],
+   [
+    7.5,
+    0.863
+   ],
+   [
+    10.0,
+    0.88
+   ],
+   [
+    12.5,
+    0.892
+   ],
+   [
+    15.0,
+    0.899
+   ],
+   [
+    17.5,
+    0.9
+   ],
+   [
+    20.0,
+    0.899
+   ],
+   [
+    22.5,
+    0.892
+   ],
+   [
+    25.0,
+    0.88
+   ],
+   [
+    27.5,
+    0.862
+   ],
+   [
+    30.0,
+    0.838
+   ],
+   [
+    32.5,
+    0.809
+   ],
+   [
+    35.0,
+    0.822
+   ],
+   [
+    37.5,
+    0.849
+   ],
+   [
+    40.0,
+    0.87
+   ],
+   [
+    42.5,
+    0.886
+   ],
+   [
+    45.0,
+    0.895
+   ],
+   [
+    47.5,
+    0.9
+   ],
+   [
+    50.0,
+    0.9
+   ],
+   [
+    52.5,
+    0.9
+   ],
+   [
+    55.0,
+    0.9
+   ],
+   [
+    57.5,
+    0.9
+   ],
+   [
+    60.0,
+    0.9
+   ],
+   [
+    62.5,
+    0.9
+   ],
+   [
+    65.0,
+    0.9
+   ],
+   [
+    67.5,
+    0.9
+   ],
+   [
+    70.0,
+    0.9
+   ],
+   [
+    72.5,
+    0.9
+   ],
+   [
+    75.0,
+    0.9
+   ],
+   [
+    77.5,
+    0.9
+   ],
+   [
+    80.0,
+    0.9
+   ],
+   [
+    82.5,
+    0.9
+   ],
+   [
+    85.0,
+    0.9
+   ],
+   [
+    87.5,
+    0.9
+   ],
+   [
+    90.0,
+    0.9
+   ],
+   [
+    92.5,
+    0.9
+   ],
+   [
+    95.0,
+    0.9
+   ],
+   [
+    97.5,
+    0.9
+   ],
+   [
+    100.0,
+    0.9
+   ],
+   [
+    102.5,
+    0.9
+   ],
+   [
+    105.0,
+    0.9
+   ],
+   [
+    107.5,
+    0.9
+   ],
+   [
+    110.0,
+    0.9
+   ],
+   [
+    112.5,
+    0.9
+   ],
+   [
+    115.0,
+    0.9
+   ],
+   [
+    117.5,
+    0.9
+   ],
+   [
+    120.0,
+    0.9
+   ],
+   [
+    122.5,
+    0.9
+   ],
+   [
+    125.0,
+    0.9
+   ],
+   [
+    127.5,
+    0.9
+   ],
+   [
+    130.0,
+    0.9
+   ],
+   [
+    132.5,
+    0.9
+   ],
+   [
+    135.0,
+    0.899
+   ],
+   [
+    137.5,
+    0.892
+   ],
+   [
+    140.0,
+    0.88
+   ],
+   [
+    142.5,
+    0.863
+   ],
+   [
+    145.0,
+    0.839
+   ],
+   [
+    147.5,
+    0.811
+   ],
+   [
+    150.0,
+    0.0
+   ]
+  ],
+  "relaxed_stowed": true,
+  "locked_open": true,
+  "max_deflection": 0.9,
+  "beam_free_len": 7.45,
+  "stiffness_N_per_mm": 1.05,
+  "force_N": 0.95,
+  "strain_pct": 1.7,
+  "friction_torque_Nmm": 0.85
+ },
+ "clearance": [
+  {
+   "a": "latch ring",
+   "b": "battery",
+   "gap": 0.771
+  },
+  {
+   "a": "latch ring",
+   "b": "servo",
+   "gap": 4.154
+  },
+  {
+   "a": "latch ring",
+   "b": "pinion",
+   "gap": 0.0
+  },
+  {
+   "a": "pinion",
+   "b": "lower bulkhead",
+   "gap": 0.405
+  },
+  {
+   "a": "pinion",
+   "b": "shell",
+   "gap": 3.751
+  },
+  {
+   "a": "latch ring",
+   "b": "lower bulkhead",
+   "gap": 0.3
+  },
+  {
+   "a": "latch ring",
+   "b": "shell",
+   "gap": 0.0
+  },
+  {
+   "a": "L1 leg",
+   "b": "latch ring",
+   "gap": 0.2
+  },
+  {
+   "a": "L2 leg",
+   "b": "latch ring",
+   "gap": 0.2
+  },
+  {
+   "a": "L3 leg",
+   "b": "latch ring",
+   "gap": 0.2
+  },
+  {
+   "a": "servo",
+   "b": "battery",
+   "gap": 0.5
+  },
+  {
+   "a": "servo",
+   "b": "lower bulkhead",
+   "gap": 0.1
+  },
+  {
+   "a": "battery",
+   "b": "shell",
+   "gap": 0.2
+  },
+  {
+   "a": "battery",
+   "b": "base",
+   "gap": 0.0
+  },
+  {
+   "a": "battery",
+   "b": "L1 leg",
+   "gap": 1.81
+  },
+  {
+   "a": "battery",
+   "b": "L2 leg",
+   "gap": 1.81
+  },
+  {
+   "a": "battery",
+   "b": "L3 leg",
+   "gap": 0.3
+  },
+  {
+   "a": "L1 leg",
+   "b": "shell",
+   "gap": 0.3
+  },
+  {
+   "a": "L1 leg",
+   "b": "base",
+   "gap": 0.197
+  },
+  {
+   "a": "L1 leg",
+   "b": "lower bulkhead",
+   "gap": 0.5
+  },
+  {
+   "a": "L1 foot",
+   "b": "block",
+   "gap": 0.15
+  },
+  {
+   "a": "L1 foot",
+   "b": "shell",
+   "gap": 0.3
+  },
+  {
+   "a": "L3 foot",
+   "b": "block",
+   "gap": 0.15
+  },
+  {
+   "a": "pcb c22",
+   "b": "cap",
+   "gap": 2.716
+  },
+  {
+   "a": "pcb bmp",
+   "b": "cap",
+   "gap": 2.256
+  },
+  {
+   "a": "pcb bmp",
+   "b": "shell",
+   "gap": 6.495
+  },
+  {
+   "a": "pcb j1",
+   "b": "cap",
+   "gap": 4.541
+  },
+  {
+   "a": "pcb u3",
+   "b": "cap",
+   "gap": 4.52
+  },
+  {
+   "a": "pcb ra02",
+   "b": "cap",
+   "gap": 4.2
+  },
+  {
+   "a": "eyebolt",
+   "b": "pcb u1",
+   "gap": 1.0
+  },
+  {
+   "a": "eyebolt",
+   "b": "pcb",
+   "gap": 1.9
+  },
+  {
+   "a": "adxl375",
+   "b": "pcb",
+   "gap": 2.0
+  },
+  {
+   "a": "adxl375",
+   "b": "pcb u3_leads",
+   "gap": 4.373
+  },
+  {
+   "a": "antenna",
+   "b": "pcb ra02",
+   "gap": 7.35
+  },
+  {
+   "a": "antenna",
+   "b": "rod 210",
+   "gap": 8.237
+  },
+  {
+   "a": "antenna",
+   "b": "cap nut 270",
+   "gap": 4.53
+  },
+  {
+   "a": "cap nut 150",
+   "b": "pcb bmp",
+   "gap": 4.883
+  },
+  {
+   "a": "cap nut 30",
+   "b": "pcb j1",
+   "gap": 8.611
+  },
+  {
+   "a": "cap",
+   "b": "pcb bmp",
+   "gap": 2.256
+  },
+  {
+   "a": "cap screw 30",
+   "b": "shell",
+   "gap": 0.141
+  },
+  {
+   "a": "cap nut 30",
+   "b": "cap",
+   "gap": 0.02
+  },
+  {
+   "a": "base nut 90",
+   "b": "battery",
+   "gap": 0.825
+  },
+  {
+   "a": "base screw 90",
+   "b": "ballast",
+   "gap": 1.85
+  },
+  {
+   "a": "base screw 210",
+   "b": "ballast",
+   "gap": 1.85
+  },
+  {
+   "a": "base nut 90",
+   "b": "base",
+   "gap": 0.02
+  },
+  {
+   "a": "base screw 90",
+   "b": "shell",
+   "gap": 0.141
+  },
+  {
+   "a": "eyebolt",
+   "b": "pcb u2",
+   "gap": 4.435
+  },
+  {
+   "a": "eyebolt",
+   "b": "cap",
+   "gap": 0.02
+  },
+  {
+   "a": "nut 0",
+   "b": "servo",
+   "gap": 2.3
+  },
+  {
+   "a": "nut 0",
+   "b": "latch ring",
+   "gap": 1.125
+  },
+  {
+   "a": "nut 2",
+   "b": "latch ring",
+   "gap": 1.125
+  },
+  {
+   "a": "nut 4",
+   "b": "latch ring",
+   "gap": 1.125
+  },
+  {
+   "a": "block",
+   "b": "L2 foot",
+   "gap": 0.15
+  },
+  {
+   "a": "switch",
+   "b": "battery",
+   "gap": 4.813
+  },
+  {
+   "a": "switch",
+   "b": "servo",
+   "gap": 11.45
+  },
+  {
+   "a": "switch",
+   "b": "latch ring",
+   "gap": 1.85
+  },
+  {
+   "a": "sleeve A",
+   "b": "heater",
+   "gap": 1.3
+  },
+  {
+   "a": "vial A",
+   "b": "tsl A",
+   "gap": 3.0
+  },
+  {
+   "a": "vial B",
+   "b": "tsl B",
+   "gap": 3.0
+  },
+  {
+   "a": "L1 hub+",
+   "b": "base",
+   "gap": 0.25
+  },
+  {
+   "a": "L1 spring+",
+   "b": "base",
+   "gap": 0.271
+  },
+  {
+   "a": "L1 finger",
+   "b": "L1 leg",
+   "gap": 0.1
+  },
+  {
+   "a": "L1 finger",
+   "b": "base",
+   "gap": 0.0
+  },
+  {
+   "a": "lower bulkhead",
+   "b": "block",
+   "gap": 0.0
+  },
+  {
+   "a": "cap",
+   "b": "pcb",
+   "gap": 7.4
+  }
+ ],
+ "print": [
+  {
+   "id": "VT-01 shell",
+   "qty": 1,
+   "bed": [
+    64.0,
+    64.0,
+    106.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 38.957,
+   "overhang_steep_mm2": 9.3,
+   "ceiling_flat_mm2": 109.9,
+   "thick_p1": 1.5,
+   "thick_min": 0.0,
+   "thin_lt_0p8_pct": 0.4,
+   "thin_lt_0p45_pct": 0.12
+  },
+  {
+   "id": "VT-02 base",
+   "qty": 1,
+   "bed": [
+    64.0,
+    63.7,
+    10.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 14.653,
+   "overhang_steep_mm2": 154.2,
+   "ceiling_flat_mm2": 531.2,
+   "thick_p1": 0.36,
+   "thick_min": 0.0,
+   "thin_lt_0p8_pct": 4.1,
+   "thin_lt_0p45_pct": 1.13
+  },
+  {
+   "id": "VT-03 leg",
+   "qty": 3,
+   "bed": [
+    11.0,
+    37.0,
+    8.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 1.2,
+   "overhang_steep_mm2": 1.9,
+   "ceiling_flat_mm2": 5.1,
+   "thick_p1": 0.75,
+   "thick_min": 0.01,
+   "thin_lt_0p8_pct": 1.6,
+   "thin_lt_0p45_pct": 0.15
+  },
+  {
+   "id": "VT-04 hub axle",
+   "qty": 3,
+   "bed": [
+    3.2,
+    3.2,
+    12.7
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.095,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 0.27,
+   "thick_min": 0.0,
+   "thin_lt_0p8_pct": 3.2,
+   "thin_lt_0p45_pct": 1.6
+  },
+  {
+   "id": "VT-04M hub axle mirror",
+   "qty": 3,
+   "bed": [
+    3.2,
+    3.2,
+    12.7
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.095,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 0.28,
+   "thick_min": 0.0,
+   "thin_lt_0p8_pct": 3.4,
+   "thin_lt_0p45_pct": 1.58
+  },
+  {
+   "id": "VT-05 crush foot",
+   "qty": 3,
+   "bed": [
+    3.6,
+    8.0,
+    18.4
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.419,
+   "overhang_steep_mm2": 1.9,
+   "ceiling_flat_mm2": 9.5,
+   "thick_p1": 0.35,
+   "thick_min": 0.03,
+   "thin_lt_0p8_pct": 20.9,
+   "thin_lt_0p45_pct": 1.93
+  },
+  {
+   "id": "VT-06 spiral spring",
+   "qty": 6,
+   "bed": [
+    8.5,
+    7.4,
+    3.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.064,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 0.45,
+   "thick_min": 0.14,
+   "thin_lt_0p8_pct": 85.7,
+   "thin_lt_0p45_pct": 0.07
+  },
+  {
+   "id": "VT-07 lock finger",
+   "qty": 3,
+   "bed": [
+    6.2,
+    10.1,
+    2.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.038,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 0.7,
+   "thick_min": 0.7,
+   "thin_lt_0p8_pct": 33.7,
+   "thin_lt_0p45_pct": 0.0
+  },
+  {
+   "id": "VT-08 latch ring",
+   "qty": 1,
+   "bed": [
+    56.4,
+    56.4,
+    13.5
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 1.461,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 206.5,
+   "thick_p1": 0.99,
+   "thick_min": 0.13,
+   "thin_lt_0p8_pct": 0.7,
+   "thin_lt_0p45_pct": 0.08
+  },
+  {
+   "id": "VT-09 pinion",
+   "qty": 1,
+   "bed": [
+    14.0,
+    14.0,
+    6.8
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.495,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 69.4,
+   "thick_p1": 0.42,
+   "thick_min": 0.4,
+   "thin_lt_0p8_pct": 5.2,
+   "thin_lt_0p45_pct": 1.08
+  },
+  {
+   "id": "VT-10 lower bulkhead",
+   "qty": 1,
+   "bed": [
+    59.4,
+    59.0,
+    15.5
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 5.786,
+   "overhang_steep_mm2": 5.2,
+   "ceiling_flat_mm2": 1.2,
+   "thick_p1": 1.3,
+   "thick_min": 0.12,
+   "thin_lt_0p8_pct": 0.2,
+   "thin_lt_0p45_pct": 0.1
+  },
+  {
+   "id": "VT-11 bio-chamber block",
+   "qty": 1,
+   "bed": [
+    59.4,
+    59.4,
+    46.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 104.73,
+   "overhang_steep_mm2": 3.9,
+   "ceiling_flat_mm2": 38.9,
+   "thick_p1": 1.0,
+   "thick_min": 0.0,
+   "thin_lt_0p8_pct": 0.3,
+   "thin_lt_0p45_pct": 0.22
+  },
+  {
+   "id": "VT-12A vial sleeve A",
+   "qty": 1,
+   "bed": [
+    14.3,
+    14.3,
+    41.5
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 2.282,
+   "overhang_steep_mm2": 7.0,
+   "ceiling_flat_mm2": 9.6,
+   "thick_p1": 0.7,
+   "thick_min": 0.01,
+   "thin_lt_0p8_pct": 16.3,
+   "thin_lt_0p45_pct": 0.3
+  },
+  {
+   "id": "VT-12B vial sleeve B",
+   "qty": 1,
+   "bed": [
+    14.3,
+    14.3,
+    41.5
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 2.372,
+   "overhang_steep_mm2": 7.0,
+   "ceiling_flat_mm2": 1.8,
+   "thick_p1": 0.7,
+   "thick_min": 0.02,
+   "thin_lt_0p8_pct": 15.4,
+   "thin_lt_0p45_pct": 0.17
+  },
+  {
+   "id": "VT-13 upper bulkhead",
+   "qty": 1,
+   "bed": [
+    59.3,
+    59.4,
+    3.0
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 7.157,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 1.2,
+   "thick_min": 0.22,
+   "thin_lt_0p8_pct": 0.1,
+   "thin_lt_0p45_pct": 0.03
+  },
+  {
+   "id": "VT-14 spacer 4.8",
+   "qty": 3,
+   "bed": [
+    6.0,
+    6.0,
+    4.8
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.092,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 1.3,
+   "thick_min": 1.3,
+   "thin_lt_0p8_pct": 0.0,
+   "thin_lt_0p45_pct": 0.0
+  },
+  {
+   "id": "VT-15 spacer 10.6",
+   "qty": 3,
+   "bed": [
+    6.0,
+    6.0,
+    10.6
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 0.203,
+   "overhang_steep_mm2": 0.0,
+   "ceiling_flat_mm2": 0.0,
+   "thick_p1": 1.3,
+   "thick_min": 1.3,
+   "thin_lt_0p8_pct": 0.0,
+   "thin_lt_0p45_pct": 0.0
+  },
+  {
+   "id": "VT-16 top cap",
+   "qty": 1,
+   "bed": [
+    64.0,
+    64.0,
+    12.2
+   ],
+   "fits": {
+    "Prusa MK4": true,
+    "Ender 3": true,
+    "Bambu P1/X1": true
+   },
+   "watertight": true,
+   "volume_cm3": 14.403,
+   "overhang_steep_mm2": 17.7,
+   "ceiling_flat_mm2": 285.3,
+   "thick_p1": 0.77,
+   "thick_min": 0.01,
+   "thin_lt_0p8_pct": 1.3,
+   "thin_lt_0p45_pct": 0.42
+  }
+ ],
+ "mass": {
+  "rows": [
+   {
+    "name": "shell",
+    "kind": "printed",
+    "g": 49.48,
+    "z": 56.4
+   },
+   {
+    "name": "base",
+    "kind": "printed",
+    "g": 18.61,
+    "z": 5.3
+   },
+   {
+    "name": "L1 leg",
+    "kind": "printed",
+    "g": 1.52,
+    "z": 17.0
+   },
+   {
+    "name": "L1 foot",
+    "kind": "printed",
+    "g": 0.37,
+    "z": 43.2
+   },
+   {
+    "name": "L1 hub+",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 5.0
+   },
+   {
+    "name": "L1 hub-",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 5.0
+   },
+   {
+    "name": "L1 spring+",
+    "kind": "printed",
+    "g": 0.08,
+    "z": 5.0
+   },
+   {
+    "name": "L1 spring-",
+    "kind": "printed",
+    "g": 0.08,
+    "z": 5.0
+   },
+   {
+    "name": "L1 finger",
+    "kind": "printed",
+    "g": 0.05,
+    "z": 6.0
+   },
+   {
+    "name": "L1 foot pin",
+    "kind": "pin",
+    "g": 0.01,
+    "z": 36.5
+   },
+   {
+    "name": "L2 leg",
+    "kind": "printed",
+    "g": 1.52,
+    "z": 17.0
+   },
+   {
+    "name": "L2 foot",
+    "kind": "printed",
+    "g": 0.37,
+    "z": 43.2
+   },
+   {
+    "name": "L2 hub+",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 5.0
+   },
+   {
+    "name": "L2 hub-",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 5.0
+   },
+   {
+    "name": "L2 spring+",
+    "kind": "printed",
+    "g": 0.08,
+    "z": 5.0
+   },
+   {
+    "name": "L2 spring-",
+    "kind": "printed",
+    "g": 0.08,
+    "z": 5.0
+   },
+   {
+    "name": "L2 finger",
+    "kind": "printed",
+    "g": 0.05,
+    "z": 6.0
+   },
+   {
+    "name": "L2 foot pin",
+    "kind": "pin",
+    "g": 0.01,
+    "z": 36.5
+   },
+   {
+    "name": "L3 leg",
+    "kind": "printed",
+    "g": 1.52,
+    "z": 17.0
+   },
+   {
+    "name": "L3 foot",
+    "kind": "printed",
+    "g": 0.37,
+    "z": 43.2
+   },
+   {
+    "name": "L3 hub+",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 5.0
+   },
+   {
+    "name": "L3 hub-",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 5.0
+   },
+   {
+    "name": "L3 spring+",
+    "kind": "printed",
+    "g": 0.08,
+    "z": 5.0
+   },
+   {
+    "name": "L3 spring-",
+    "kind": "printed",
+    "g": 0.08,
+    "z": 5.0
+   },
+   {
+    "name": "L3 finger",
+    "kind": "printed",
+    "g": 0.05,
+    "z": 6.0
+   },
+   {
+    "name": "L3 foot pin",
+    "kind": "pin",
+    "g": 0.01,
+    "z": 36.5
+   },
+   {
+    "name": "latch ring",
+    "kind": "printed",
+    "g": 1.86,
+    "z": 25.6
+   },
+   {
+    "name": "pinion",
+    "kind": "printed",
+    "g": 0.63,
+    "z": 26.6
+   },
+   {
+    "name": "servo horn stub",
+    "kind": "bought",
+    "g": 0.3,
+    "z": 26.6
+   },
+   {
+    "name": "lower bulkhead",
+    "kind": "printed",
+    "g": 7.35,
+    "z": 34.5
+   },
+   {
+    "name": "block",
+    "kind": "printed",
+    "g": 44.35,
+    "z": 58.8
+   },
+   {
+    "name": "sleeve A",
+    "kind": "printed",
+    "g": 2.9,
+    "z": 56.2
+   },
+   {
+    "name": "sleeve B",
+    "kind": "printed",
+    "g": 3.01,
+    "z": 56.0
+   },
+   {
+    "name": "upper bulkhead",
+    "kind": "printed",
+    "g": 9.09,
+    "z": 83.4
+   },
+   {
+    "name": "spacer lo 90",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 87.4
+   },
+   {
+    "name": "spacer up 90",
+    "kind": "printed",
+    "g": 0.26,
+    "z": 96.7
+   },
+   {
+    "name": "spacer lo 210",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 87.4
+   },
+   {
+    "name": "spacer up 210",
+    "kind": "printed",
+    "g": 0.26,
+    "z": 96.7
+   },
+   {
+    "name": "spacer lo 330",
+    "kind": "printed",
+    "g": 0.12,
+    "z": 87.4
+   },
+   {
+    "name": "spacer up 330",
+    "kind": "printed",
+    "g": 0.26,
+    "z": 96.7
+   },
+   {
+    "name": "cap",
+    "kind": "printed",
+    "g": 18.3,
+    "z": 107.4
+   },
+   {
+    "name": "battery",
+    "kind": "bought",
+    "g": 38.0,
+    "z": 15.0
+   },
+   {
+    "name": "servo",
+    "kind": "bought",
+    "g": 13.4,
+    "z": 26.6
+   },
+   {
+    "name": "pcb",
+    "kind": "bought",
+    "g": 9.0,
+    "z": 90.6
+   },
+   {
+    "name": "pcb ra02",
+    "kind": "bought",
+    "g": 3.2,
+    "z": 93.0
+   },
+   {
+    "name": "pcb c22",
+    "kind": "bought",
+    "g": 0.4,
+    "z": 94.9
+   },
+   {
+    "name": "pcb u3",
+    "kind": "bought",
+    "g": 0.3,
+    "z": 93.9
+   },
+   {
+    "name": "pcb j1",
+    "kind": "bought",
+    "g": 0.6,
+    "z": 95.2
+   },
+   {
+    "name": "pcb bmp",
+    "kind": "bought",
+    "g": 1.0,
+    "z": 95.9
+   },
+   {
+    "name": "pcb u1",
+    "kind": "bought",
+    "g": 0.0,
+    "z": 91.8
+   },
+   {
+    "name": "pcb u2",
+    "kind": "bought",
+    "g": 0.0,
+    "z": 92.4
+   },
+   {
+    "name": "pcb u3_leads",
+    "kind": "bought",
+    "g": 0.0,
+    "z": 89.0
+   },
+   {
+    "name": "pcb c22_leads",
+    "kind": "bought",
+    "g": 0.0,
+    "z": 89.0
+   },
+   {
+    "name": "pcb j1_leads",
+    "kind": "bought",
+    "g": 0.0,
+    "z": 89.0
+   },
+   {
+    "name": "adxl375",
+    "kind": "bought",
+    "g": 2.1,
+    "z": 84.4
+   },
+   {
+    "name": "rod 90",
+    "kind": "bought",
+    "g": 3.6,
+    "z": 70.4
+   },
+   {
+    "name": "rod 210",
+    "kind": "bought",
+    "g": 3.6,
+    "z": 70.4
+   },
+   {
+    "name": "rod 330",
+    "kind": "bought",
+    "g": 3.6,
+    "z": 70.4
+   },
+   {
+    "name": "nut 0",
+    "kind": "bought",
+    "g": 0.45,
+    "z": 32.0
+   },
+   {
+    "name": "nut 1",
+    "kind": "bought",
+    "g": 0.45,
+    "z": 108.8
+   },
+   {
+    "name": "nut 2",
+    "kind": "bought",
+    "g": 0.45,
+    "z": 32.0
+   },
+   {
+    "name": "nut 3",
+    "kind": "bought",
+    "g": 0.45,
+    "z": 108.8
+   },
+   {
+    "name": "nut 4",
+    "kind": "bought",
+    "g": 0.45,
+    "z": 32.0
+   },
+   {
+    "name": "nut 5",
+    "kind": "bought",
+    "g": 0.45,
+    "z": 108.8
+   },
+   {
+    "name": "eyebolt",
+    "kind": "bought",
+    "g": 2.6,
+    "z": 102.5
+   },
+   {
+    "name": "vial A",
+    "kind": "bought",
+    "g": 3.2,
+    "z": 59.3
+   },
+   {
+    "name": "tsl A",
+    "kind": "bought",
+    "g": 1.1,
+    "z": 52.5
+   },
+   {
+    "name": "ntc A",
+    "kind": "bought",
+    "g": 0.1,
+    "z": 52.8
+   },
+   {
+    "name": "vial B",
+    "kind": "bought",
+    "g": 3.2,
+    "z": 59.3
+   },
+   {
+    "name": "tsl B",
+    "kind": "bought",
+    "g": 1.1,
+    "z": 52.5
+   },
+   {
+    "name": "ntc B",
+    "kind": "bought",
+    "g": 0.1,
+    "z": 52.7
+   },
+   {
+    "name": "heater",
+    "kind": "bought",
+    "g": 0.8,
+    "z": 52.5
+   },
+   {
+    "name": "switch",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 23.0
+   },
+   {
+    "name": "antenna",
+    "kind": "bought",
+    "g": 1.8,
+    "z": 104.7
+   },
+   {
+    "name": "base screw 90",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 6.0
+   },
+   {
+    "name": "base nut 90",
+    "kind": "bought",
+    "g": 0.35,
+    "z": 6.0
+   },
+   {
+    "name": "base screw 210",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 6.0
+   },
+   {
+    "name": "base nut 210",
+    "kind": "bought",
+    "g": 0.35,
+    "z": 6.0
+   },
+   {
+    "name": "base screw 330",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 6.0
+   },
+   {
+    "name": "base nut 330",
+    "kind": "bought",
+    "g": 0.35,
+    "z": 6.0
+   },
+   {
+    "name": "cap screw 30",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 104.0
+   },
+   {
+    "name": "cap nut 30",
+    "kind": "bought",
+    "g": 0.35,
+    "z": 104.0
+   },
+   {
+    "name": "cap screw 150",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 104.0
+   },
+   {
+    "name": "cap nut 150",
+    "kind": "bought",
+    "g": 0.35,
+    "z": 104.0
+   },
+   {
+    "name": "cap screw 270",
+    "kind": "bought",
+    "g": 0.5,
+    "z": 104.0
+   },
+   {
+    "name": "cap nut 270",
+    "kind": "bought",
+    "g": 0.35,
+    "z": 104.0
+   },
+   {
+    "name": "wires",
+    "kind": "bought",
+    "g": 6.0,
+    "z": 55.0
+   }
+  ],
+  "printed_g": 163.8,
+  "bought_g": 107.4,
+  "no_ballast_g": 271.3,
+  "parachute_g": 20.0,
+  "ballast_needed_g": 48.7,
+  "ballast_capacity_g": 37.2,
+  "ballast_used_g": 37.2,
+  "can_mass_g": 308.5,
+  "total_with_parachute_g": 328.5,
+  "com_z": 46.4,
+  "feet": [
+   [
+    37.8,
+    17.2,
+    -39.7
+   ],
+   [
+    -33.8,
+    24.1,
+    -39.7
+   ],
+   [
+    -4.0,
+    -41.3,
+    -39.7
+   ]
+  ],
+  "foot_circle_d": 83.0,
+  "ground_clearance": 39.7,
+  "tip_on_legs": 13.5,
+  "tip_on_legs_crushed": 15.3,
+  "tip_on_base": 34.6
+ },
+ "mech": {
+  "material": "PETG",
+  "modulus_MPa": 1950.0,
+  "spring_len": 45.6,
+  "spring_t": 0.45,
+  "spring_torque_leg_open": 1.95,
+  "spring_torque_leg_90": 3.99,
+  "spring_torque_leg_stowed": 7.05,
+  "spring_stress_stowed": 34.8,
+  "spring_stress_limit": 45.0,
+  "buckling_N": 239.0,
+  "crush_N": [
+   120.0,
+   160.0
+  ],
+  "hook_force_N": 0.28,
+  "ring_friction_Nmm": 7.9,
+  "servo_torque_needed_Nmm": 2.0,
+  "servo_torque_avail_Nmm": 130,
+  "pinion_turn_deg": 88.0,
+  "ring_turn_deg": 22.0,
+  "gear_contact_ratio": 1.7,
+  "landing_energy_J_10ms": 16.2,
+  "seat_clearance": 0.2,
+  "hub_journal_gap": 0.25
+ },
+ "joints": {
+  "g_load": 90,
+  "hang_below_cap_g": 155.2,
+  "hang_below_base_g": 103.4,
+  "per_cap_screw_N": 45.7,
+  "per_base_screw_N": 30.4,
+  "eyebolt_N": 272.0,
+  "shell_bearing_MPa": 7.6,
+  "edge_distance_cap": 4.0,
+  "edge_distance_base": 4.0,
+  "tearout_area_cap_mm2": 6.2,
+  "tearout_capacity_cap_N": [
+   93.0,
+   155.0
+  ],
+  "tearout_area_base_mm2": 6.2,
+  "tearout_capacity_base_N": [
+   93.0,
+   155.0
+  ],
+  "tau_assumed_MPa": [
+   15.0,
+   25.0
+  ],
+  "revc_pin_shear_capacity_N": 72.0,
+  "revc_pin_margin": 1.58,
+  "revd_margin": [
+   2.04,
+   3.39
+  ],
+  "eye_floor_t": 5.0,
+  "eye_floor_punch_area_mm2": 110.0,
+  "eye_floor_capacity_N": [
+   1649.0,
+   2749.0
+  ],
+  "tug_test_kg": 27.8
+ }
+}

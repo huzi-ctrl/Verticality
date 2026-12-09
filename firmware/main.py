@@ -18,8 +18,9 @@ Mission Summary:
       * Pre-touchdown landing leg release in DESCENT via MG90S servo (Q2 on GP9, PWM on GP10)
         when altitude drops below 150.0 m above pad OR 15.0 s after apogee, whichever comes first
         (locked out in SELF_TEST, PAD, and BOOST).
-  - Log full-rate CSV telemetry to onboard 16 MB QSPI flash and transmit 1 Hz 34-byte
-    little-endian binary LoRa frames with CRC-16-CCITT at 433.175 MHz (SF8, BW125, CR4/5).
+  - Log full-rate CSV telemetry to onboard 16 MB QSPI flash and transmit 34-byte little-endian
+    binary LoRa frames with CRC-16-CCITT (SF8, BW125, CR4/5) on LORA_FREQ_MHZ (433.175 MHz by default):
+    1 Hz from launch to landing, every 2 s on the pad and after landing (UK 10 mW / 10% duty limit).
 """
 
 import math
@@ -65,6 +66,26 @@ PIN_STATUS_LED = 25   # GP25 -> /LED      (R12 -> D1 Green Status LED)
 PIN_BATT_SENSE = 26   # GP26 / ADC0 -> /BATT_SENSE (R15/R16 100k/100k divider)
 PIN_NTC_A = 27        # GP27 / ADC1 -> /NTC_A      (TH1 Chamber A 10k NTC)
 PIN_NTC_B = 28        # GP28 / ADC2 -> /NTC_B      (TH2 Chamber B 10k NTC)
+
+# ==============================================================================
+# 1b. Radio channel, power and send rate  (Launch Access 2026-27: be ready to change channel)
+# ==============================================================================
+# Most CanSats default to 433.0 MHz, so on launch day you may be asked to move. To change channel, set the
+# SAME LORA_CHANNEL here and in ground_station.py, copy both files to their boards, and check the start-up line.
+# All five sit inside the UK 433.05-434.79 MHz licence-exempt band, 300 kHz apart, and more than 63 kHz in
+# from the band edges (half of the 125 kHz LoRa bandwidth).
+LORA_CHANNELS_MHZ = (433.175, 433.475, 433.775, 434.075, 434.375)
+LORA_CHANNEL = 0
+LORA_FREQ_MHZ = LORA_CHANNELS_MHZ[LORA_CHANNEL]
+# UK limit in this band (Ofcom IR 2030 / CEPT ERC 70-03): 10 mW e.r.p. with <= 10 % duty cycle.
+# The Ra-02 can do +17 dBm (50 mW) - too much. +10 dBm into the helical antenna stays under 10 mW e.r.p.
+LORA_TX_DBM = 10
+# One 34-byte SF8 / BW125 / CR4/5 frame is ~134 ms on air, so sending every second would be 13 % duty.
+# Send every 2 s on the pad and after landing (6.7 %), every 1 s from BOOST to touchdown
+# (the mission rule is at least one frame a second during descent). The peak-g and jerk windows in each frame
+# follow the send period, so they cover 2 s on the ground and 1 s in flight.
+TX_PERIOD_GROUND_MS = 2000
+TX_PERIOD_FLIGHT_MS = 1000
 
 # ==============================================================================
 # 2. PDR Flight States (Appendix A & Appendix D)
@@ -182,18 +203,44 @@ class HeaterPID:
         return max(0.0, min(100.0, out_pct))
 
 
-def release_landing_legs(servo_pwr_pin, servo_pwm, angle_deg=120.0, hold_ms=700):
-    """
-    Release the 3 spring-loaded curved landing legs in DESCENT before touchdown
-    (at 150 m above pad or 15 s post-apogee). Powers MG90S via Q2 AO3400A low-side
-    switch for hold_ms, then cuts power so idle servo current is 0 mA.
-    """
+# Rev C CAD 4:1 geared latch-ring kinematics (12T m1 pinion driving R24 crown sector):
+#   Ring rotation LOCK -> RELEASE = 22.0 deg -> Servo shaft rotation = 88.0 deg.
+#   The ring notches only clear the leg hooks within +/-1.3 deg of ring (+/-5.1 deg of servo), while the pinion
+#   can mesh one tooth either way when the stack goes into the shell (one tooth = 30 deg servo = 7.5 deg ring).
+#   Centring the 88 deg stroke on 90 deg mid-travel (46 <-> 134 deg, 990 <-> 1988 us) gives +/-46 deg (>1.5 teeth)
+#   of margin inside [0, 180] on both ends. CALIBRATE ON THE BENCH after every stack assembly with firmware/servo_cal.py:
+#     SERVO_RELEASE_DEG = servo angle that centres the three ring notches on the three leg slots
+#     SERVO_DIR         = +1 if going LOCK -> RELEASE turns the ring clockwise seen from above with the
+#                         angle increasing (standard MG90S), -1 if the angle has to decrease (seat_horn(-1) -> 46 deg)
+SERVO_SWEEP_DEG = 88.0
+SERVO_RELEASE_DEG = 134.0   # nominal mid-centred RELEASE - replace with the bench-measured value
+SERVO_DIR = 1
+SERVO_LOCK_DEG = SERVO_RELEASE_DEG - SERVO_DIR * SERVO_SWEEP_DEG   # 46.0 deg nominal
+assert 0.0 <= SERVO_LOCK_DEG <= 180.0 and 0.0 <= SERVO_RELEASE_DEG <= 180.0, "servo angles outside MG90S travel"
+
+
+def actuate_servo(servo_pwr_pin, servo_pwm, angle_deg, hold_ms=700):
+    """Power MG90S via Q2 AO3400A low-side switch, command angle_deg for hold_ms, then cut power (0 mA idle)."""
     duty_us = int(500 + (max(0.0, min(180.0, angle_deg)) / 180.0) * 2000)
     servo_pwr_pin.value(1)
     servo_pwm.duty_ns(duty_us * 1000)
     time.sleep_ms(hold_ms)
     servo_pwm.duty_ns(0)
     servo_pwr_pin.value(0)
+
+
+def lock_landing_legs(servo_pwr_pin, servo_pwm, angle_deg=SERVO_LOCK_DEG, hold_ms=700):
+    """Bench integration helper (Rev C assembly, base going in): turn the latch ring 22.0 deg back to LOCK the stowed legs."""
+    actuate_servo(servo_pwr_pin, servo_pwm, angle_deg=angle_deg, hold_ms=hold_ms)
+
+
+def release_landing_legs(servo_pwr_pin, servo_pwm, angle_deg=SERVO_RELEASE_DEG, hold_ms=700):
+    """
+    Release the 3 spring-loaded landing legs in DESCENT before touchdown
+    (at 150 m above pad or 15 s post-apogee). Rotates MG90S 88.0 deg (LOCK -> RELEASE)
+    to align the three 9.2 mm latch-ring notches with the 8.0 mm leg hooks, then cuts Q2 power.
+    """
+    actuate_servo(servo_pwr_pin, servo_pwm, angle_deg=angle_deg, hold_ms=hold_ms)
 
 
 def main():
@@ -262,7 +309,7 @@ def main():
     except Exception as e:
         print("TSL2591 Chamber B init warning:", e)
 
-    # SPI0 for Ai-Thinker Ra-02 SX1278 LoRa (U5) at 433.175 MHz (SF8, BW125, CR4/5)
+    # SPI0 for Ai-Thinker Ra-02 SX1278 LoRa (U5) on LORA_FREQ_MHZ (SF8, BW125, CR4/5) at LORA_TX_DBM
     spi0 = SPI(
         0,
         baudrate=4_000_000,
@@ -279,9 +326,10 @@ def main():
             cs=Pin(PIN_RA_CS, Pin.OUT, value=1),
             rst=Pin(PIN_RA_RESET, Pin.OUT, value=1),
             dio0=Pin(PIN_RA_DIO0, Pin.IN),
-            freq_mhz=433.175,
-            tx_power_dbm=17,
+            freq_mhz=LORA_FREQ_MHZ,
+            tx_power_dbm=LORA_TX_DBM,
         )
+        print("LoRa channel %d: %.3f MHz, %+d dBm" % (LORA_CHANNEL, LORA_FREQ_MHZ, LORA_TX_DBM))
     except Exception as e:
         print("SX1278 LoRa init warning:", e)
 
@@ -390,7 +438,7 @@ def main():
             if not legs_deployed:
                 post_apogee_ms = time.ticks_diff(now_ms, t_apogee_ms)
                 if rel_alt_m < 150.0 or post_apogee_ms >= 15_000:
-                    release_landing_legs(servo_pwr, servo_pwm, angle_deg=120.0, hold_ms=700)
+                    release_landing_legs(servo_pwr, servo_pwm, angle_deg=SERVO_RELEASE_DEG, hold_ms=700)
                     legs_deployed = True
 
             # Touchdown detection: |vz| < 0.4 m/s for 5 s
@@ -404,7 +452,7 @@ def main():
         elif state == STATE_LANDED:
             # Ensure legs are deployed if DESCENT was very brief in a low-altitude drop test
             if not legs_deployed:
-                release_landing_legs(servo_pwr, servo_pwm, angle_deg=120.0, hold_ms=700)
+                release_landing_legs(servo_pwr, servo_pwm, angle_deg=SERVO_RELEASE_DEG, hold_ms=700)
                 legs_deployed = True
 
         # Pack 34-byte binary frame with CRC-16
@@ -442,8 +490,9 @@ def main():
             if pkt_num % 5 == 0:
                 log_file.flush()
 
-        # Transmit 34-byte binary LoRa frame at 1 Hz (PDR Section 2.1)
-        if time.ticks_diff(now_ms, last_tx_ms) >= 1000:
+        # Transmit the 34-byte binary LoRa frame (PDR Section 2.1): 1 Hz in flight, every 2 s on the ground
+        tx_period_ms = TX_PERIOD_FLIGHT_MS if state in (STATE_BOOST, STATE_DESCENT) else TX_PERIOD_GROUND_MS
+        if time.ticks_diff(now_ms, last_tx_ms) >= tx_period_ms:
             last_tx_ms = now_ms
             pkt_num = (pkt_num + 1) & 0xFFFF
             uart.write(csv_line + "\r\n")
