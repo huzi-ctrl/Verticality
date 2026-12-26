@@ -1,14 +1,21 @@
+# KiCad's own backups and window settings
 CanSat-backups/
 *~
 *.lck
 *.bak
+*.kicad_prl
 *.kicad_pcb-bak
 *.kicad_sch-bak
 fp-info-cache
+# Python and the system
 __pycache__/
 .DS_Store
-# superseded Rev C CAD copies (Rev D lives in cad/)
-Verticality_CAD_RevC/
-Verticality_CAD_RevC.zip
-# the CAD scripts stay on our own computer (Rev E has its own .gitignore)
-cad/Verticality_CAD_RevD/src/
+# the scripts that draw the CAD and run the simulations, and their results, stay on our own computer
+RevE/src/
+RevE/out/
+# downloads for the emulated board, see RevE/firmware/tests/emulator/board.mjs
+RevE/firmware/tests/emulator/package/
+RevE/firmware/tests/emulator/*.uf2
+RevE/firmware/tests/emulator/*.bin
+RevE/firmware/tests/emulator/*.tgz
+RevE/firmware/tests/emulator/bootrom.ts
