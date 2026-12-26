@@ -30,6 +30,9 @@ class BMP280_SPI:
         self.cs.value(1)
         self.sea_level_hpa = sea_level_hpa
         self.t_fine = 0
+        chip = self._read_regs(self.REG_ID, 1)[0]
+        if chip not in (0x56, 0x57, 0x58, 0x60):  # BMP280 (samples, final) or BME280; 0x00 or 0xFF means nothing answered
+            raise OSError("no BMP280 on this chip select (id 0x%02X)" % chip)
         self._load_calibration()
         # Normal mode, Temp oversampling x2, Pressure oversampling x16
         self._write_reg(self.REG_CTRL_MEAS, 0x57)
@@ -66,9 +69,22 @@ class BMP280_SPI:
             self.dig_P9,
         ) = struct.unpack("<HhhHhhhhhhhh", raw)
 
+    def wait_ready(self, timeout_ms=500):
+        """The first measurement takes about 40 ms after switch-on. Until then the chip returns a fixed value (0x80000),
+        which reads as a height of more than 1 km, so nothing may use it."""
+        t0 = time.ticks_ms()
+        while time.ticks_diff(time.ticks_ms(), t0) < timeout_ms:
+            d = self._read_regs(self.REG_PRESS_MSB, 6)
+            if (d[0], d[1], d[2]) != (0x80, 0, 0) and (d[3], d[4], d[5]) != (0x80, 0, 0):
+                return True
+            time.sleep_ms(5)
+        return False
+
     def read(self):
-        """Return (temperature_c, pressure_hpa, altitude_m)."""
+        """Return (temperature_c, pressure_hpa, altitude_m). Raises OSError if the reading can't be real."""
         data = self._read_regs(self.REG_PRESS_MSB, 6)
+        if (data[0], data[1], data[2]) == (0x80, 0, 0):
+            raise OSError("BMP280 has no measurement yet")
         adc_p = (data[0] << 12) | (data[1] << 4) | (data[2] >> 4)
         adc_t = (data[3] << 12) | (data[4] << 4) | (data[5] >> 4)
 
@@ -84,13 +100,15 @@ class BMP280_SPI:
         var1 = (self.dig_P3 * var1 * var1 / 524288.0 + self.dig_P2 * var1) / 524288.0
         var1 = (1.0 + var1 / 32768.0) * self.dig_P1
         if var1 == 0:
-            return temp_c, 0.0, 0.0
+            raise OSError("BMP280 calibration is empty")
         p = 1048576.0 - adc_p
         p = ((p - (var2 / 4096.0)) * 6250.0) / var1
         var1 = self.dig_P9 * p * p / 2147483648.0
         var2 = p * self.dig_P8 / 32768.0
         p = p + (var1 + var2 + self.dig_P7) / 16.0
         press_hpa = p / 100.0
+        if not 300.0 < press_hpa < 1200.0:
+            raise OSError("BMP280 pressure out of range")
         altitude_m = 44330.0 * (1.0 - (press_hpa / self.sea_level_hpa) ** 0.1903)
         return temp_c, press_hpa, altitude_m
 
@@ -99,8 +117,8 @@ class ADXL375_SPI:
     """SPI driver for Analog Devices ADXL375 +-200g 3-axis accelerometer."""
 
     REG_DEVID = 0x00
-    REG_THRESH_SHOCK = 0x1D
-    REG_DUR = 0x21
+    REG_THRESH_ACT = 0x24
+    REG_ACT_CTL = 0x27
     REG_BW_RATE = 0x2C
     REG_POWER_CTL = 0x2D
     REG_INT_ENABLE = 0x2E
@@ -108,25 +126,60 @@ class ADXL375_SPI:
     REG_INT_SOURCE = 0x30
     REG_DATA_FORMAT = 0x31
     REG_DATAX0 = 0x32
+    REG_FIFO_CTL = 0x38
+    REG_FIFO_STATUS = 0x39
 
     SCALE_G_PER_LSB = 0.049  # 49 mg/LSB typical for ADXL375
+    BEFORE = 8               # readings kept from before the knock, of the 32 the chip holds
 
     def __init__(self, spi, cs_pin, shock_threshold_g=15.0):
         self.spi = spi
         self.cs = cs_pin
         self.cs.value(1)
+        self.off = (0.0, 0.0, 0.0)  # what each axis reads too much, see zero()
         # 4-wire SPI, active-high interrupt, right-justified
         self._write_reg(self.REG_DATA_FORMAT, 0x0B)
-        # 400 Hz output data rate
-        self._write_reg(self.REG_BW_RATE, 0x0C)
-        # Configure single-shock interrupt on INT1 (780 mg/LSB scale)
-        thresh_code = max(1, min(255, int(shock_threshold_g / 0.78)))
-        self._write_reg(self.REG_THRESH_SHOCK, thresh_code)
-        self._write_reg(self.REG_DUR, 0x10)  # 10 ms shock duration
-        self._write_reg(self.REG_INT_MAP, 0x00)  # Route shock to INT1 (GP22)
-        self._write_reg(self.REG_INT_ENABLE, 0x40)  # Enable SINGLE_SHOCK
+        # A landing knock is over in 3 to 5 ms and the main loop looks about 5 times a second, so it would nearly always miss it.
+        # The chip records by itself instead: 3200 readings a second (needs SPI at 2 MHz or more), and when one axis passes
+        # shock_threshold_g it keeps 32 of them, 10 ms, until take_shock() fetches them (datasheet: trigger mode)
+        self._write_reg(self.REG_BW_RATE, 0x0F)
+        self._write_reg(self.REG_THRESH_ACT, max(1, min(255, int(shock_threshold_g / 0.78))))  # 780 mg/LSB
+        self._write_reg(self.REG_ACT_CTL, 0x70)  # any of the three axes, compared directly
+        self._write_reg(self.REG_INT_MAP, 0x00)  # to INT1, which sets off the recorder
+        self._write_reg(self.REG_INT_ENABLE, 0x10)  # ACTIVITY only
         # Enter measurement mode
         self._write_reg(self.REG_POWER_CTL, 0x08)
+        self._arm()
+
+    def _arm(self):
+        self._read_regs(self.REG_INT_SOURCE, 1)  # clears the last knock
+        self._write_reg(self.REG_FIFO_CTL, 0x00)
+        self._write_reg(self.REG_FIFO_CTL, 0xC0 | self.BEFORE)
+
+    def zero(self, n=20):
+        """Call once at switch-on, with the can still and upright. Each axis may read up to 6 g too much or too little (datasheet), which is
+        more than the 4 g that count as a knock. This measures how much, and read_accel_g() takes it off from then on."""
+        sums = [0, 0, 0]
+        for _ in range(n):
+            for i, v in enumerate(struct.unpack("<hhh", self._read_regs(self.REG_DATAX0, 6))):
+                sums[i] += v
+            time.sleep_ms(5)
+        x, y, z = [s / n * self.SCALE_G_PER_LSB for s in sums]
+        self.off = (x, y, z + 1.0)  # the chip hangs face down, so standing still its z axis should read -1 g
+
+    def take_shock(self):
+        """The 32 readings round the last knock, in g and 0.3125 ms apart, or None if there was none. Starts listening again.
+        The chip stops at 200 g on each axis, so a harder knock shows as a flat top: its length then says how hard it was
+        (average g = speed at touchdown / 9.81 / length in seconds)."""
+        status = self._read_regs(self.REG_FIFO_STATUS, 1)[0]
+        if not status & 0x80:
+            return None
+        n = status & 0x3F
+        if n < 32:          # still filling up: 10 ms at most, fetched next time round
+            return None
+        rows = [self.read_accel_g()[3] for _ in range(n)]
+        self._arm()
+        return rows
 
     def _write_reg(self, reg, val):
         self.cs.value(0)
@@ -146,9 +199,9 @@ class ADXL375_SPI:
         """Return (ax_g, ay_g, az_g, mag_g)."""
         raw = self._read_regs(self.REG_DATAX0, 6)
         x, y, z = struct.unpack("<hhh", raw)
-        ax = x * self.SCALE_G_PER_LSB
-        ay = y * self.SCALE_G_PER_LSB
-        az = z * self.SCALE_G_PER_LSB
+        ax = x * self.SCALE_G_PER_LSB - self.off[0]
+        ay = y * self.SCALE_G_PER_LSB - self.off[1]
+        az = z * self.SCALE_G_PER_LSB - self.off[2]
         mag = math.sqrt(ax * ax + ay * ay + az * az)
         return ax, ay, az, mag
 
@@ -204,9 +257,11 @@ def read_ntc_temp_c(adc_obj, r_pullup=10000.0, r0=10000.0, beta=3950.0, t0_c=25.
     Schematic nets:
       - /NTC_A (GP27 / ADC1): R13 (10k pull-up), C23 (100nF filter), TH1 (10k NTC)
       - /NTC_B (GP28 / ADC2): R14 (10k pull-up), C24 (100nF filter), TH2 (10k NTC)
+    Returns None if the thermistor is unplugged or shorted (outside about -35 to +100 C).
     """
     raw = adc_obj.read_u16()
-    raw = max(16, min(65519, raw))
+    if not 4000 < raw < 62500:
+        return None
     r_ntc = r_pullup * (raw / (65535.0 - raw))
     inv_t = (1.0 / (t0_c + 273.15)) + (1.0 / beta) * math.log(r_ntc / r0)
     return (1.0 / inv_t) - 273.15

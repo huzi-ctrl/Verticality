@@ -1,0 +1,10 @@
+out/
+# the CAD scripts and the simulations built on them stay on our own computer. Only the tests of the flight code are in the repo
+src/*
+!src/flight_sim.py
+!src/emulator/
+src/emulator/package/
+src/emulator/*.uf2
+src/emulator/*.bin
+src/emulator/*.tgz
+src/emulator/bootrom.ts

@@ -1,7 +1,7 @@
 # Team Verticality CanSat - build CAD, Rev D (Rev C + UK CanSat 2026-27 launch rules)
 
 Every 3D-printed part of the CanSat as STEP (for SolidWorks / Fusion / Onshape) and print-ready STL,
-plus both assembly states, the parametric source and the build audit. Rev D replaces Rev C: print only from this package.
+plus both assembly states and the build audit. Rev D replaces Rev C: print only from this package.
 
 ## What changed from Rev C (Launch Access webinar notes, 2026-27)
 - **Steel screws instead of plastic pins.** The six 1.75 mm filament cross-pins that held the cap and base to the shell
@@ -26,11 +26,6 @@ The main board sits turned 180 deg from its KiCad frame so H1-H3 land on the rod
                (note separate `VT-12A` heated Chamber A sleeve and `VT-12B` unheated Chamber B sleeve)
 - `assembly/`  `..._flight.step` (legs stowed, ring locked) and `..._deployed.step` (legs at 150 deg, ring released 22 deg)
 - `parts_list.csv` has a Colour column: fluorescent for everything on the outside
-- `src/`       CadQuery source. `params.py` holds every dimension.
-               `python assembly.py` rebuilds every part and assembly, `python audit.py` re-runs every check,
-               `python render.py set` and `python render.py parts` redraw the images, `python package.py` remakes this folder.
-               Needs: `pip install cadquery shapely trimesh manifold3d pillow`.
-               Delete `out/cache/*.brep` (or set REBUILD=1) after changing params.py.
 - `renders/`   outside view (`ext_flight_0`), screw-joint and eyebolt-floor sections (`joints_sheet`), assembly
                (shell and cap hidden), section, exploded and parts-sheet images
 - `audit/`     `audit.json` (every check result) and the full log

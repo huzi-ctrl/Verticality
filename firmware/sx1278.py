@@ -104,8 +104,19 @@ class SX1278:
     def standby(self):
         self._write_reg(self.REG_OP_MODE, self.MODE_LONG_RANGE_MODE | self.MODE_STDBY)
 
+    def settings_ok(self):
+        """False if the chip has forgotten how it was set up, for example because a hard knock interrupted its power."""
+        return self._read_reg(self.REG_OP_MODE) & self.MODE_LONG_RANGE_MODE != 0 and self._read_reg(self.REG_MODEM_CONFIG_2) == 0x84 \
+            and self._read_reg(self.REG_FRF_MSB) << 8 | self._read_reg(self.REG_FRF_MID) == self.frf >> 8 and self._read_reg(self.REG_PA_CONFIG) == self.pa_config
+
+    def set_spreading(self, sf):
+        """SF8 for telemetry. SF12 for the find-me beacon after landing: 16 times slower, but still read when it is ten times weaker."""
+        self.standby()
+        self._write_reg(self.REG_MODEM_CONFIG_2, (sf << 4) | 0x04)  # CRC on
+        self._write_reg(self.REG_MODEM_CONFIG_3, 0x0C if sf >= 11 else 0x04)  # AGC on; symbols over 16 ms need LowDataRateOptimize
+
     def set_frequency(self, freq_mhz):
-        frf = int((freq_mhz * 1_000_000.0) / (32_000_000.0 / 524288.0))
+        frf = self.frf = int((freq_mhz * 1_000_000.0) / (32_000_000.0 / 524288.0))
         self._write_reg(self.REG_FRF_MSB, (frf >> 16) & 0xFF)
         self._write_reg(self.REG_FRF_MID, (frf >> 8) & 0xFF)
         self._write_reg(self.REG_FRF_LSB, frf & 0xFF)
@@ -114,7 +125,8 @@ class SX1278:
         level_dbm = max(2, min(17, int(level_dbm)))
         self._write_reg(self.REG_PA_DAC, 0x84)
         self._write_reg(self.REG_OCP, 0x2B)
-        self._write_reg(self.REG_PA_CONFIG, 0x80 | (level_dbm - 2))
+        self.pa_config = 0x80 | (level_dbm - 2)
+        self._write_reg(self.REG_PA_CONFIG, self.pa_config)
 
     def send_packet(self, payload_bytes, timeout_ms=500):
         if isinstance(payload_bytes, str):

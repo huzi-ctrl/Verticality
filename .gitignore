@@ -10,3 +10,5 @@ __pycache__/
 # superseded Rev C CAD copies (Rev D lives in cad/)
 Verticality_CAD_RevC/
 Verticality_CAD_RevC.zip
+# the CAD scripts stay on our own computer (Rev E has its own .gitignore)
+cad/Verticality_CAD_RevD/src/
