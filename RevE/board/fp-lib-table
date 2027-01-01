@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "CanSat_Modules") (type "KiCad") (uri "${KIPRJMOD}/CanSat_Modules.pretty") (options "") (descr "Our wire pads for the modules, made by the team"))
+)

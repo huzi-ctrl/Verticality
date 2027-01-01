@@ -1,6 +1,6 @@
 """
 Bench set-up of the leg-release servo for CAD Rev E (MicroPython, RP2040): an arm on the servo's shaft with a peg in the latch ring's slot.
-Changed on 26 Dec 2026. The version before was for Rev D's geared ring.
+It needs settings.py on the board too.
 
 A. Arm off, servo screwed into the core, shaft pointing down:
    1. Copy this file to the board (Thonny: File > Save copy > Raspberry Pi Pico), stop main.py with Ctrl-C, then
@@ -12,36 +12,36 @@ A. Arm off, servo screwed into the core, shaft pointing down:
 
 B. Stack in the shell, peg in the ring's slot, base still off:
       >>> c.check(94, -1)   # your two numbers. RELEASE, LOCK, RELEASE: the ring must turn freely, and at RELEASE its three gaps must sit at the three leg slots
-      Put both numbers into main.py: SERVO_OUT_DEG and SERVO_DIR.
+      Put both numbers into settings.py: SERVO_OUT_DEG and SERVO_DIR.
 
 C. Base and legs on:
       >>> c.fold(94, -1)    # goes to RELEASE, gives you 10 s to fold the three legs in and hold them, then LOCKS
       >>> c.release(94, -1) # opens them again
 
-The servo is only powered (through Q2) while it moves, exactly as in flight.
+The servo is only powered (through Q2) while it moves, exactly as in flight. In between its signal pin is left open: driven, it would keep the servo half awake.
 """
 import time
 from machine import PWM, Pin
+from settings import PIN_SERVO_PWM, PIN_SERVO_PWR, SERVO_MS
 
-PIN_SERVO_PWR = 9    # GP9  -> /SERVO_P (R10 -> Q2 AO3400A gate -> J6 servo ground switch)
-PIN_SERVO_PWM = 10   # GP10 -> /SERVO_S (J6.3 MG90S signal)
 LOCK_DEG = 40.0      # LOCK is this far one side of straight out ...
 RELEASE_DEG = 60.0   # ... and RELEASE this far the other side
 
 _pwr = Pin(PIN_SERVO_PWR, Pin.OUT, value=0)
-_pwm = PWM(Pin(PIN_SERVO_PWM))
-_pwm.freq(50)
-_pwm.duty_ns(0)
+Pin(PIN_SERVO_PWM, Pin.IN, None)
 
 
-def go(angle_deg, hold_ms=700):
-    """Power the servo, move it to angle_deg (0-180, same pulse mapping as main.py), then cut power."""
+def go(angle_deg, hold_ms=SERVO_MS):
+    """Power the servo, move it to angle_deg (0-180, same pulses as in flight), then cut power."""
     a = max(0.0, min(180.0, float(angle_deg)))
     duty_us = int(500 + a / 180.0 * 2000)
     _pwr.value(1)
-    _pwm.duty_ns(duty_us * 1000)
+    pwm = PWM(Pin(PIN_SERVO_PWM))
+    pwm.freq(50)
+    pwm.duty_ns(duty_us * 1000)
     time.sleep_ms(hold_ms)
-    _pwm.duty_ns(0)
+    pwm.deinit()
+    Pin(PIN_SERVO_PWM, Pin.IN, None)
     _pwr.value(0)
     print("servo at %.1f deg (%d us)" % (a, duty_us))
 
@@ -75,7 +75,7 @@ def check(out_deg, direction, pause_s=2):
         for angle in (a[1], a[0], a[1]):
             go(angle)
             time.sleep(pause_s)
-        print("In main.py: SERVO_OUT_DEG = %.1f, SERVO_DIR = %d" % (out_deg, 1 if direction >= 0 else -1))
+        print("In settings.py: SERVO_OUT_DEG = %.1f, SERVO_DIR = %d" % (out_deg, 1 if direction >= 0 else -1))
 
 
 def fold(out_deg, direction, wait_s=10):

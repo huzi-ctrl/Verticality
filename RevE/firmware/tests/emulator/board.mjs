@@ -1,7 +1,7 @@
 // The real MicroPython 1.29 for the RP2040 on an emulated chip (rp2040js), with pretend parts on the CanSat board's own pins.
 // It needs three downloads in this folder: the emulator (npm pack rp2040js, then unpack it, which gives "package"), the chip's boot program
 // (demo/bootrom.ts from github.com/wokwi/rp2040js) and MicroPython for the Pico from micropython.org, saved as pico.uf2.
-//   node board.mjs install ../.. flash.bin          puts main.py, sensors.py, sx1278.py and servo_cal.py on the board, as Thonny would
+//   node board.mjs install ../.. flash.bin          puts main.py, parts.py, settings.py, sensors.py, sx1278.py and servo_cal.py on the board, as Thonny would. HEATER_OHMS is set to 30
 //   node board.mjs install ../.. flash_full.bin full    the same, and then fills its memory up
 //   node board.mjs install ../.. flash_flew.bin flew    the same, with the last flight not cleared
 //   node board.mjs ground ../.. flash_ground.bin        the ground station's board, see find.mjs
@@ -30,9 +30,10 @@ export class Board {
     u.writeUint32 = (o, v) => { if (o) return put(o, v); if (line.length < 32) line.push(v & 255); else this.lost = (this.lost || 0) + 1; if (line.length === 1) this.clock.createAlarm(shift).schedule(1e10 / u.baudRate); };
     const reset = () => { this.again = 'reset'; throw 'reset'; }; m.peripherals[0x40058].onWatchdogTrigger = reset;
     this.cdc = new USBCDC(m.usbCtrl); this.cdc.onSerialData = v => { this.out += Buffer.from(v).toString('latin1'); }; this.cdc.onDeviceConnected = () => { this.usb = true; };
-    const watch = () => { const pulse = m.gpio[9].value === HIGH ? (m.pwm.channels[5].readRegister(0xc) & 0xffff) / (m.pwm.channels[5].readRegister(0x10) + 1) * 20000 : 0, h = m.gpio[8].functionSelect === 4 ? (m.pwm.channels[4].readRegister(0xc) & 0xffff) / (m.pwm.channels[4].readRegister(0x10) + 1) * 100 : 0;
+    const int1 = () => { const q = parts.acc; if (q?.int1) m.gpio[22].setInputValue(q.int1(this.now())); this.clock.createAlarm(int1).schedule(q?.near?.(this.now()) ? 2e5 : 5e6); }; int1();      // the accelerometer's knock pin
+    this.leak = 0; const watch = () => { const wired = m.gpio[10].functionSelect === 4; if (wired && m.gpio[9].value !== HIGH) this.leak += 5; const pulse = wired && m.gpio[9].value === HIGH ? (m.pwm.channels[5].readRegister(0xc) & 0xffff) / (m.pwm.channels[5].readRegister(0x10) + 1) * 20000 : 0, h = m.gpio[8].functionSelect === 4 ? (m.pwm.channels[4].readRegister(0xc) & 0xffff) / (m.pwm.channels[4].readRegister(0x10) + 1) * 100 : 0;
       const a = pulse > 300 ? Math.round((pulse - 500) / 2000 * 1800) / 10 : null, s = this.servo.at(-1); if (a !== (s ? s[1] : null)) this.servo.push([this.now(), a]); if (!this.heat.length || Math.abs(this.heat.at(-1)[1] - h) > .5) this.heat.push([this.now(), h]); this.clock.createAlarm(watch).schedule(5e6); }; watch();
-    this.hook = { [romFn.RE]: () => { const [a, n] = m.core.registers; m.flash.fill(0xff, a, a + n); return n / 4096 * 45; }, [romFn.RP]: () => { const [a, p, n] = m.core.registers; for (let i = 0; i < n; i++) m.flash[a + i] &= m.readUint8(p + i); return n / 256 * .7; } };      // the chip's own flash routines, with the W25Q128's typical times
+    this.hook = { [romFn.RE]: () => { const [a, n] = m.core.registers; m.flash.fill(0xff, a, a + n); return n / 4096 * 45; }, [romFn.RP]: () => { const [a, p, n] = m.core.registers; for (let i = 0; i < n; i++) m.flash[a + i] &= m.readUint8(p + i); this.saved?.push([this.now() + n / 256 * .7, Buffer.from(m.flash.subarray(a, a + n))]); return n / 256 * .7; } };      // the chip's own flash routines, with the W25Q128's typical times
     m.core.PC = 0x10000000;
   }
   now() { return this.t0 + this.clock.nanos / 1e6; }
@@ -54,8 +55,8 @@ export class Board {
 }
 
 if (process.argv[1].endsWith('board.mjs') && ['install', 'ground'].includes(process.argv[2])) {
-  const files = process.argv[2] === 'ground' ? { 'sx1278.py': 'sx1278.py', 'main.py': 'ground_station.py' } : { 'sensors.py': 'sensors.py', 'sx1278.py': 'sx1278.py', 'servo_cal.py': 'servo_cal.py', 'main.py': 'main.py' };
+  const files = process.argv[2] === 'ground' ? { 'settings.py': 'settings.py', 'sx1278.py': 'sx1278.py', 'main.py': 'ground_station.py' } : { 'settings.py': 'settings.py', 'sensors.py': 'sensors.py', 'sx1278.py': 'sx1278.py', 'parts.py': 'parts.py', 'servo_cal.py': 'servo_cal.py', 'main.py': 'main.py' };
   const dir = process.argv[3], b = new Board(fs.readFileSync(near('pico.uf2')), { adc: () => 0 }); b.prompt(); console.log(b.raw('import sys;print(sys.implementation, sys.version)').trim());
-  for (const [f, from] of Object.entries(files)) { const s = fs.readFileSync(dir + '/' + from); b.raw(`f=open('${f}','wb');w=f.write`); for (let i = 0; i < s.length; i += 240) b.raw('w(bytes.fromhex("' + s.subarray(i, i + 240).toString('hex') + '"))'); b.raw('f.close()'); }
-  console.log(b.raw('import os;print([(f,os.stat(f)[6]) for f in os.listdir()],os.statvfs("/")[:4])').trim()); if (process.argv[5] === 'flew') b.raw('open("flew","w").close()'); if (process.argv[5] === 'full') console.log(b.raw('import os\nf=open("filler","wb")\nb=bytes(4096)\nfor i in range(os.statvfs("/")[3]-5): f.write(b)\nf.close();print("4 KB blocks still free:",os.statvfs("/")[3])').trim()); fs.writeFileSync(process.argv[4], b.m.flash.subarray(0, 2 << 20)); console.log('flash saved after', Math.round(b.now()), 'ms of board time');
+  for (const [f, from] of Object.entries(files)) { let s = fs.readFileSync(dir + '/' + from); if (f === 'settings.py') s = Buffer.from(s.toString().replace(/^HEATER_OHMS = 0\.0 /m, 'HEATER_OHMS = 30.')); b.raw(`f=open('${f}','wb');w=f.write`); for (let i = 0; i < s.length; i += 240) b.raw('w(bytes.fromhex("' + s.subarray(i, i + 240).toString('hex') + '"))'); b.raw('f.close()'); }
+  console.log(b.raw('import os;print([(f,os.stat(f)[6]) for f in os.listdir()],os.statvfs("/")[:4])').trim()); if (process.argv[5] === 'flew') b.raw('f=open("flew","w");w=f.write("L 99000 0 0 0");f.close()'); if (process.argv[5] === 'full') console.log(b.raw('import os\nf=open("filler","wb")\nb=bytes(4096)\nfor i in range(os.statvfs("/")[3]-5): f.write(b)\nf.close();print("4 KB blocks still free:",os.statvfs("/")[3])').trim()); fs.writeFileSync(process.argv[4], b.m.flash.subarray(0, 2 << 20)); console.log('flash saved after', Math.round(b.now()), 'ms of board time');
 }

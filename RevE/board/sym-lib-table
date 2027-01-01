@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ADXL375BCCZ") (type "KiCad") (uri "${KIPRJMOD}/ADXL375BCCZ.kicad_sym") (options "") (descr "Accelerometer symbol, from the LCSC part C579466"))
+)

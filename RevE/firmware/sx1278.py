@@ -31,12 +31,16 @@ class SX1278:
     REG_PKT_RSSI_VALUE = 0x1A
     REG_MODEM_CONFIG_1 = 0x1D
     REG_MODEM_CONFIG_2 = 0x1E
+    REG_PREAMBLE_MSB = 0x20
+    REG_PREAMBLE_LSB = 0x21
     REG_PAYLOAD_LENGTH = 0x22
     REG_MODEM_CONFIG_3 = 0x26
     REG_SYNC_WORD = 0x39
     REG_DIO_MAPPING_1 = 0x40
     REG_VERSION = 0x42
     REG_PA_DAC = 0x4D
+
+    LEGAL = (REG_FRF_MSB, REG_FRF_MID, REG_PA_CONFIG, REG_PA_DAC)    # right band and right power. Without these it must not send at all
 
     MODE_LONG_RANGE_MODE = 0x80
     MODE_SLEEP = 0x00
@@ -54,6 +58,7 @@ class SX1278:
         self.cs = cs
         self.rst = rst
         self.dio0 = dio0
+        self.want = {}          # register: what it has to hold. settings_ok() compares them all
         self.cs.value(1)
         self.reset()
 
@@ -64,20 +69,23 @@ class SX1278:
         self.sleep()
         self.set_frequency(freq_mhz)
 
-        self._write_reg(self.REG_FIFO_TX_BASE_ADDR, 0x00)
-        self._write_reg(self.REG_FIFO_RX_BASE_ADDR, 0x00)
+        self._set(self.REG_FIFO_TX_BASE_ADDR, 0x00)
+        self._set(self.REG_FIFO_RX_BASE_ADDR, 0x00)
         self._write_reg(self.REG_LNA, self._read_reg(self.REG_LNA) | 0x03)
-        self._write_reg(self.REG_MODEM_CONFIG_3, 0x04)  # LowDataRateOptimize=0, AGC auto on
 
         # BW=125 kHz (0x70), CR=4/5 (0x02), Explicit Header (0x00)
-        self._write_reg(self.REG_MODEM_CONFIG_1, 0x72)
-        # SF=8 (0x80), CRC On (0x04) -> ~134 ms airtime for a 34-byte frame (8-symbol preamble, explicit header)
-        self._write_reg(self.REG_MODEM_CONFIG_2, 0x84)
+        self._set(self.REG_MODEM_CONFIG_1, 0x72)
+        # 8 symbols of preamble
+        self._set(self.REG_PREAMBLE_MSB, 0x00)
+        self._set(self.REG_PREAMBLE_LSB, 0x08)
         # Private CanSat SyncWord
-        self._write_reg(self.REG_SYNC_WORD, 0x12)
+        self._set(self.REG_SYNC_WORD, 0x12)
 
         self.set_tx_power(tx_power_dbm)
-        self.standby()
+        self.set_spreading(8)       # ~134 ms airtime for a 34-byte frame
+        for addr in self.LEGAL:
+            if self._read_reg(addr) != self.want[addr]:
+                raise RuntimeError("the SX1278 doesn't keep its frequency or power (register 0x%02X)" % addr)
 
     def reset(self):
         self.rst.value(0)
@@ -98,6 +106,10 @@ class SX1278:
         self.spi.write(bytes([(addr & 0x7F) | 0x80, val & 0xFF]))
         self.cs.value(1)
 
+    def _set(self, addr, val):
+        self.want[addr] = val & 0xFF
+        self._write_reg(addr, val)
+
     def sleep(self):
         self._write_reg(self.REG_OP_MODE, self.MODE_LONG_RANGE_MODE | self.MODE_SLEEP)
 
@@ -105,32 +117,39 @@ class SX1278:
         self._write_reg(self.REG_OP_MODE, self.MODE_LONG_RANGE_MODE | self.MODE_STDBY)
 
     def settings_ok(self):
-        """False if the chip has forgotten how it was set up, for example because a hard knock interrupted its power."""
-        return self._read_reg(self.REG_OP_MODE) & self.MODE_LONG_RANGE_MODE != 0 and self._read_reg(self.REG_MODEM_CONFIG_2) == 0x84 \
-            and self._read_reg(self.REG_FRF_MSB) << 8 | self._read_reg(self.REG_FRF_MID) == self.frf >> 8 and self._read_reg(self.REG_PA_CONFIG) == self.pa_config
+        """False if the chip has forgotten any part of how it was set up, for example because a hard knock interrupted its power."""
+        if not self._read_reg(self.REG_OP_MODE) & self.MODE_LONG_RANGE_MODE:
+            return False
+        for addr, val in self.want.items():
+            if self._read_reg(addr) != val:
+                return False
+        return True
+
+    def may_send(self):
+        """within 16 kHz of the channel and no stronger than set? What is off by less can still be heard. More would leave the band, which is against the law"""
+        frf = self._read_reg(self.REG_FRF_MSB) << 16 | self._read_reg(self.REG_FRF_MID) << 8 | self._read_reg(self.REG_FRF_LSB)
+        return abs(frf - self.frf) <= 262 and all(self._read_reg(r) == self.want[r] for r in (self.REG_PA_CONFIG, self.REG_PA_DAC))
 
     def set_spreading(self, sf):
         """SF8 for telemetry. SF12 for the find-me beacon after landing: 16 times slower, but still read when it is ten times weaker."""
         self.standby()
-        self._write_reg(self.REG_MODEM_CONFIG_2, (sf << 4) | 0x04)  # CRC on
-        self._write_reg(self.REG_MODEM_CONFIG_3, 0x0C if sf >= 11 else 0x04)  # AGC on; symbols over 16 ms need LowDataRateOptimize
+        self._set(self.REG_MODEM_CONFIG_2, (sf << 4) | 0x04)  # CRC on
+        self._set(self.REG_MODEM_CONFIG_3, 0x0C if sf >= 11 else 0x04)  # AGC on; symbols over 16 ms need LowDataRateOptimize
 
     def set_frequency(self, freq_mhz):
         frf = self.frf = int((freq_mhz * 1_000_000.0) / (32_000_000.0 / 524288.0))
-        self._write_reg(self.REG_FRF_MSB, (frf >> 16) & 0xFF)
-        self._write_reg(self.REG_FRF_MID, (frf >> 8) & 0xFF)
-        self._write_reg(self.REG_FRF_LSB, frf & 0xFF)
+        self._set(self.REG_FRF_MSB, frf >> 16)
+        self._set(self.REG_FRF_MID, frf >> 8)
+        self._set(self.REG_FRF_LSB, frf)
 
     def set_tx_power(self, level_dbm):
         level_dbm = max(2, min(17, int(level_dbm)))
-        self._write_reg(self.REG_PA_DAC, 0x84)
-        self._write_reg(self.REG_OCP, 0x2B)
-        self.pa_config = 0x80 | (level_dbm - 2)
-        self._write_reg(self.REG_PA_CONFIG, self.pa_config)
+        self._set(self.REG_PA_DAC, 0x84)
+        self._set(self.REG_OCP, 0x2B)
+        self._set(self.REG_PA_CONFIG, 0x80 | (level_dbm - 2))
 
-    def send_packet(self, payload_bytes, timeout_ms=500):
-        if isinstance(payload_bytes, str):
-            payload_bytes = payload_bytes.encode("utf-8")
+    def start_packet(self, payload_bytes):
+        """Sends it off and returns at once. tx_done() says when it is out."""
         self.standby()
         self._write_reg(self.REG_IRQ_FLAGS, 0xFF)
         self._write_reg(self.REG_FIFO_ADDR_PTR, 0x00)
@@ -143,13 +162,21 @@ class SX1278:
         self._write_reg(self.REG_PAYLOAD_LENGTH, len(payload_bytes))
         self._write_reg(self.REG_OP_MODE, self.MODE_LONG_RANGE_MODE | self.MODE_TX)
 
+    def tx_done(self):
+        """True once the chip says that the packet has gone out."""
+        return self._read_reg(self.REG_IRQ_FLAGS) & self.IRQ_TX_DONE_MASK != 0
+
+    def send_packet(self, payload_bytes, timeout_ms=500):
+        """The same, but waits for it. False if the chip never says that it is out. For tests on the bench."""
+        if isinstance(payload_bytes, str):
+            payload_bytes = payload_bytes.encode("utf-8")
+        self.start_packet(payload_bytes)
         t0 = time.ticks_ms()
-        while (self._read_reg(self.REG_IRQ_FLAGS) & self.IRQ_TX_DONE_MASK) == 0:
+        while not self.tx_done():
             if time.ticks_diff(time.ticks_ms(), t0) > timeout_ms:
                 self.standby()
                 return False
             time.sleep_ms(2)
-
         self._write_reg(self.REG_IRQ_FLAGS, self.IRQ_TX_DONE_MASK)
         self.standby()
         return True

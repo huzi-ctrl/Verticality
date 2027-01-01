@@ -1,0 +1,1 @@
+All pads: 1.8 mm round (pad 1 square), 1.0 mm drill, 2.54 mm pitch unless stated. Pad number = pin number on Connector:Conn_01xNN_Pin (or _Socket). Footprints are THT wire pads with no 3D model; they are excluded from BOM and position files.

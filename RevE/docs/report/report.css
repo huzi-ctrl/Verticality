@@ -127,7 +127,7 @@ table.few{max-width:560px}
 .vs{color:var(--ink2);padding:0 5px;font-weight:400}
 .over{color:var(--stop);font-weight:600}
 .sw{display:inline-block;width:13px;height:13px;border-radius:50%;border:1px solid var(--ink2);vertical-align:-1px;margin-right:7px}
-td code{white-space:nowrap}
+td code,tbody th code{white-space:nowrap}
 .gt{font:600 20px/1.25 var(--narrowface);margin:0 0 10px}
 .graph{margin:30px 0}
 
@@ -221,7 +221,7 @@ dd{margin:0}
 }
 /* the PDF: pages in the shape of A4, but a bit bigger, so the wide layout fits. Prints on A4 as it is */
 @media print{
-  @page{size:250mm 353.5mm;margin:16mm 17mm 18mm;@bottom-left{content:"CanSat Rev E, test report, 26 December 2026";font:400 10pt "Barlow Semi Condensed",Arial;color:#555}@bottom-right{content:counter(page) " of " counter(pages);font:400 10pt "Barlow Semi Condensed",Arial;color:#555}}
+  @page{size:250mm 353.5mm;margin:16mm 17mm 18mm;@bottom-left{content:"CanSat Rev E, test report, 1 January 2027";font:400 10pt "Barlow Semi Condensed",Arial;color:#555}@bottom-right{content:counter(page) " of " counter(pages);font:400 10pt "Barlow Semi Condensed",Arial;color:#555}}
   @page:first{@bottom-left{content:none}}
   :root{color-scheme:light}
   nav{display:none}

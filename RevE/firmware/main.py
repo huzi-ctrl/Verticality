@@ -1,249 +1,59 @@
 """
-CanSat Team Verticality - Flight Controller & Bioluminescence Payload Firmware
+CanSat Team Verticality - flight code for Rev E (MicroPython on the board's RP2040)
 
-Changed for CAD Rev E on 26 Dec 2026. Tested on a PC against pretend chips and pretend flights (cad/Verticality_CAD_RevE/src/flight_sim.py)
-and with the real MicroPython 1.29 on an emulated RP2040, NOT yet on the real board. What is different from the version before:
-  - ground level: waits for the pressure sensor's first real measurement, averages 2 s, then follows slow changes on the pad
-  - the legs stay locked until the can has really climbed REAL_FLIGHT_M, so a knock on the ground can't open them
-  - one odd pressure reading can't open them either: it takes several in a row, and 3 s of coming down
-  - power lost and back in mid-air: the fall itself is noticed and the legs open. No working pressure sensor: they open on a timer
-  - a broken or loose sensor costs its own readings, not the whole program; a watchdog restarts a program that hangs in flight
-  - heater: off if its thermistor is unplugged, with a limit (HEATER_MAX_PCT) in case only one resistor is fitted. It really holds 22 C
-    now: before, it eased off too early and settled up to 2 C low
-  - servo angles for Rev E's arm and peg, and the legs lock by themselves at switch-on (hold them shut)
-  - the accelerometer is zeroed at switch-on: keep the can still and upright for the first 3 s
-  - it notices the landing in gusty wind too, where single height readings jump about by metres
-  - after landing it logs once every radio frame instead of five times a second, and a full log can't stop the program
-  - finding it: after landing it also sends a slow beacon every 20 s, which can still be read when it is ten times weaker, and the servo
-    makes a noise every 10 s. Half an hour after landing the heater and the log stop, so that what is left in the battery goes to the beacon.
-    The beacon also starts if the landing knocked the power out for a moment (the file "flew" remembers the flight: delete it with the log)
-  - the radio is checked before every packet and set up again if a knock made it forget its settings, or if it wasn't there at switch-on
-  - a steady beat of 5 turns a second, also while the servo moves, so a frame goes out every second (it was one every 1.2 s)
-  - the log is saved every second in flight and with every line near the ground (it was one second out of five), so a crash that kills the power
-    costs next to nothing
-  - knocks: the accelerometer records them by itself, 3200 readings a second. The loop looks 5 times a second and missed nearly every landing.
-    Each knock over SHOCK_G is a line in the log: SHOCK, time in ms, then 32 readings in g, 0.3125 ms apart
-Target MCU: Raspberry Pi RP2040 (U1) + W25Q128JVS 16MB QSPI Flash (U2)
-Reference Documents:
-  - LUSoM Team Verticality PDR (Updated v2)
-  - CanSat PCB Design Guide (Team Verticality Rev 2)
-Mission Summary:
-  - Maintain Chamber A (warmed experimental Pyrocystis fusiformis dinoflagellate culture;
-    UK backup species Pyrocystis lunula) at 22.0 +/- 1.0 C using closed-loop PID control
-    on an off-board 15 Ohm 2W axial resistor (R8 via Q1 AO3400A on GP8), while Chamber B
-    remains an unheated ambient flight control.
-  - Measure bioluminescence emission intensity in both dark chambers using dual TSL2591
-    sensors (U7 on I2C0 GP4/GP5, U8 on I2C1 GP6/GP7) at 9876x gain.
-  - Track ascent, apogee, descent rate, and high-g shock/jerk via BMP280 (SPI1 CS=GP11)
-    and ADXL375 +-200g accelerometer (SPI1 CS=GP13, INT1=GP22).
-  - Execute the 5-state flight machine (0=SELF_TEST, 1=PAD, 2=BOOST, 3=DESCENT, 4=LANDED):
-      * 5 s RAM ring buffer in PAD, flushed to flash upon BOOST trigger (>25 m or >4 g).
-      * Pre-touchdown landing leg release in DESCENT via MG90S servo (Q2 on GP9, PWM on GP10)
-        when altitude drops below 150.0 m above pad OR 15.0 s after apogee, whichever comes first
-        (locked out in SELF_TEST, PAD, and BOOST).
-  - Log full-rate CSV telemetry to onboard 16 MB QSPI flash and transmit 34-byte little-endian
-    binary LoRa frames with CRC-16-CCITT (SF8, BW125, CR4/5) on LORA_FREQ_MHZ (433.175 MHz by default):
-    1 Hz from launch to landing, every 2 s on the pad, every 4 s and a slow beacon every 20 s after landing (UK 10 mW / 10% duty limit).
+Goes on the board: main.py, parts.py, sensors.py, sx1278.py, settings.py. Every number you may want to change is in settings.py.
+Tested on a PC against pretend chips and pretend flights, and with the real MicroPython 1.29 on an emulated RP2040 (firmware/tests). NOT yet on the real board.
+
+Before every flight: read the log out, then delete flight_log.csv and flew from the board. Hold the three legs shut, switch on, and keep the can upright and
+still until the servo has turned (about 3 s after the green light comes on). The light blinks slowly if all is well and quickly if something is wrong. The ground
+station says what.
+
+What it does
+  - Keeps vial A at 22 C and leaves vial B alone. Heater off if its thermistor is loose, the battery is low, or HEATER_OHMS doesn't look like two resistors.
+  - Reads pressure, air temperature, both vials' temperatures and light, and the accelerometer, 5 times a second. Knocks over SHOCK_G are recorded
+    by the accelerometer itself, 3200 readings a second.
+  - Sends a 34-byte packet every 2 s on the pad, every 0.8 s from launch to landing and every 4 s after that, plus a slow beacon to find the can by.
+  - Logs every reading from launch to landing, and the 5 s before the launch.
+  - Opens the three legs on the way down, below 150 m or 15 s after the top, whichever comes first.
+
+When may the legs open? Never on one sensor's word if there are two. All of this has to be true:
+  1. A real flight: 50 m up within seconds of a push, AND the accelerometer has felt a rocket: a push no hand can give (30 m/s), or more than a second of
+     weightlessness. The push has to fit the height: one that gives it 14 m/s can't carry it 60 m up, whatever the pressure says.
+  2. The top is behind it by at least 3 s.
+  3. It is falling steadily, at least 5 m in each of three seconds.
+With one sensor dead the other has to show a whole flight. The accelerometer: a push to 30 m/s or more, and then at least two seconds of weightlessness, or
+no rest if the rocket spins too fast to feel weightless.
+The pressure sensor: 150 m up, over the top in the curve of a thrown stone, and down at a steady speed.
+Without a pressure sensor nobody knows the height. How long it was weightless on the way up then says how high it went, and so when to open the legs.
+Anything else, a knock, a gust, a pressure sensor that drifts, jumps or sticks, and they stay locked.
+
+When the power fails for a moment, the can carries on where it was: the file "flew" holds the flight's phase, the air pressure at the pad and the
+accelerometer's zero. The record only counts if the battery and the vials are still as in the last line of the log: otherwise it is from another day. It
+never makes the legs move by itself. First the can has to fall AND hang from its parachute, which the accelerometer sees, because a can that hangs is never
+quite still and one that stands is. In the same way the servo locks the legs only once the can is known to stand, so never in the air. If the pressure
+sensor is dead as well, nobody knows whether it still flies: then the legs are neither opened nor locked.
 """
 
+import gc
 import math
 import struct
 import time
 from machine import ADC, I2C, PWM, SPI, WDT, Pin, UART, reset
-from sensors import ADXL375_SPI, BMP280_SPI, TSL2591_I2C, read_battery_voltage, read_ntc_temp_c
-from sx1278 import SX1278
+from parts import (Accel, Baro, FlightLog, FlightRadio, LegServo, Light, knock_line, pack_beacon, pack_telemetry_frame, read_record, write_record)
+from sensors import read_battery_voltage, read_ntc_temp_c
+from settings import *
 
-# ==============================================================================
-# 1. Exact Schematic Pin Definitions (CanSat.kicad_sch)
-# ==============================================================================
-PIN_UART_TX = 0       # GP0 -> /RX (TP4 UART debug, MCU TX)
-PIN_UART_RX = 1       # GP1 -> /TX (TP5 UART debug, MCU RX)
-
-PIN_INT_A = 2         # GP2 -> /INT_A (U7 TSL2591 Chamber A interrupt)
-PIN_INT_B = 3         # GP3 -> /INT_B (U8 TSL2591 Chamber B interrupt)
-PIN_I2C0_SDA = 4      # GP4 -> /SDA0  (U7 TSL2591 Chamber A)
-PIN_I2C0_SCL = 5      # GP5 -> /SCL0  (U7 TSL2591 Chamber A)
-PIN_I2C1_SDA = 6      # GP6 -> /SDA1  (U8 TSL2591 Chamber B)
-PIN_I2C1_SCL = 7      # GP7 -> /SCL1  (U8 TSL2591 Chamber B)
-
-PIN_HEATER_PWM = 8    # GP8 -> /HEATER (R7 -> Q1 AO3400A gate -> R8 15R 2W heater)
-PIN_SERVO_PWR = 9     # GP9 -> /SERVO_P (R10 -> Q2 AO3400A gate -> J6 Servo GND switch)
-PIN_SERVO_PWM = 10    # GP10 -> /SERVO_S (J6.3 MG90S PWM signal)
-
-PIN_PRESS_CS = 11     # GP11 -> /PRESS_CS (U6 BMP280 CSB)
-PIN_SPI1_MISO = 12    # GP12 -> /IMU_MISO (U4 ADXL375 & U6 BMP280 SDO)
-PIN_IMU_CS = 13       # GP13 -> /IMU_CS   (U4 ADXL375 CS)
-PIN_SPI1_SCLK = 14    # GP14 -> /IMU_SCLK (U4 ADXL375 & U6 BMP280 SCL/SCK)
-PIN_SPI1_MOSI = 15    # GP15 -> /IMU_MOSI (U4 ADXL375 & U6 BMP280 SDA/SDI)
-
-PIN_RA_MISO = 16      # GP16 -> /RA_MISO  (U5 Ra-02 SX1278 MISO)
-PIN_RA_CS = 17        # GP17 -> /RA_CS    (U5 Ra-02 SX1278 NSS)
-PIN_RA_SCLK = 18      # GP18 -> /RA_SCLK  (U5 Ra-02 SX1278 SCK)
-PIN_RA_MOSI = 19      # GP19 -> /RA_MOSI  (U5 Ra-02 SX1278 MOSI)
-PIN_RA_RESET = 20     # GP20 -> /RA_RESET (U5 Ra-02 SX1278 RESET)
-PIN_RA_DIO0 = 21      # GP21 -> /RA_DIO0  (U5 Ra-02 SX1278 DIO0)
-
-PIN_IMU_INT1 = 22     # GP22 -> /IMU_INT1 (U4 ADXL375 Shock Interrupt)
-PIN_STATUS_LED = 25   # GP25 -> /LED      (R12 -> D1 Green Status LED)
-
-PIN_BATT_SENSE = 26   # GP26 / ADC0 -> /BATT_SENSE (R15/R16 100k/100k divider)
-PIN_NTC_A = 27        # GP27 / ADC1 -> /NTC_A      (TH1 Chamber A 10k NTC)
-PIN_NTC_B = 28        # GP28 / ADC2 -> /NTC_B      (TH2 Chamber B 10k NTC)
-
-# ==============================================================================
-# 1b. Radio channel, power and send rate  (Launch Access 2026-27: be ready to change channel)
-# ==============================================================================
-# Most CanSats default to 433.0 MHz, so on launch day you may be asked to move. To change channel, set the
-# SAME LORA_CHANNEL here and in ground_station.py, copy both files to their boards, and check the start-up line.
-# All five sit inside the UK 433.05-434.79 MHz licence-exempt band, 300 kHz apart, and more than 63 kHz in
-# from the band edges (half of the 125 kHz LoRa bandwidth).
-LORA_CHANNELS_MHZ = (433.175, 433.475, 433.775, 434.075, 434.375)
-LORA_CHANNEL = 0
-LORA_FREQ_MHZ = LORA_CHANNELS_MHZ[LORA_CHANNEL]
-# UK limit in this band (Ofcom IR 2030 / CEPT ERC 70-03): 10 mW e.r.p. with <= 10 % duty cycle.
-# The Ra-02 can do +17 dBm (50 mW) - too much. +10 dBm into the helical antenna stays under 10 mW e.r.p.
-LORA_TX_DBM = 10
-# One 34-byte SF8 / BW125 / CR4/5 frame is ~134 ms on air, so sending every second would be 13 % duty.
-# Send every 2 s on the pad (6.7 %), every 1 s from BOOST to touchdown (the mission rule is at least one frame a second
-# during descent), and every 4 s after landing, to make room for the beacon: 3.4 % + 5.0 % = 8.4 %. The peak-g and jerk
-# windows in each frame follow the send period.
-TX_PERIOD_GROUND_MS = 2000
-TX_PERIOD_FLIGHT_MS = 1000
-TX_PERIOD_LANDED_MS = 4000
-BEACON_MS = 20_000         # the find-me beacon: 10 bytes at SF12, 0.99 s on air. ground_station.py looks for it by itself when it hears nothing else
-CHIRP_MS = 10_000          # after landing the servo makes a second of noise this often, to find the can by ear. A third as often once it is resting
-CHIRP_DEG = 20.0           # by swinging this far back and forth. The hooks stay free: they only catch from 25 deg on
-SAVE_ALL_M = 50.0          # coming down below this height every line of the log is saved at once, before that once a second. So if a hard landing kills
-                           # the power for good, no more than about the last quarter of a second is missing
-REST_AFTER_MS = 1_800_000  # this long after landing the heater and the log stop. What is left in the battery is for the beacon
-LOOP_MS = 200              # the main loop's beat. All the periods above have to be whole numbers of beats
-
-# ==============================================================================
-# 1c. Flight limits
-# ==============================================================================
-CLIMB_M = 25.0             # this far above the pad, 3 readings in a row: launched
-KNOCK_G = 4.0              # starts the fast log at once; without a climb within KNOCK_MS it was only a knock, back to PAD
-KNOCK_MS = 10_000
-SHOCK_G = 30.0             # a knock harder than this is recorded in full. Above the launch (20 g at most), well below any landing
-REAL_FLIGHT_M = 50.0       # the legs stay locked until the can has been this high. Lower it for a drop test from a building
-RELEASE_M = 150.0          # open the legs below this height, 5 readings in a row ...
-RELEASE_MS = 15_000        # ... or this long after the top, whichever comes first
-CLEAR_MS = 3_000           # but never sooner than this after the top, so the can is out of the rocket
-FALL_STEP_M = 5.0          # sinking at least this much in each of the last 3 s, without a launch: the power came back in mid-air
-STILL_M = 5.0              # landed: the height, averaged over a second, changes by less than this in two seconds, for 5 s. Falling, it changes by 20 m
-LANDED_MS = 180_000        # this long after the top it must be down, whatever the pressure sensor says ...
-BLIND_LANDED_MS = 60_000   # ... and this long after it if the sensor says nothing at all
-BLIND_MS = 25_000          # back-up timer, for when the height says nothing: open the legs this long after a launch the accelerometer felt
-NTC_A_LAG_C = 2.0          # thermistor A sits against the outside of its vial, on the side away from the heater. With the heater flat out it reads this
-                           # much below the water's average (simulated). Measure it: thermometer in a vial of water, fridge test, then correct this
-LAG_S = 300.0              # ... and the difference takes about this long to build up
-HEATER_MAX_PCT = 100.0     # Rev E has TWO 15 ohm resistors in series: at most 0.6 W, safe even if it sticks fully on. With only ONE fitted this must be 30
-
-# ==============================================================================
-# 2. PDR Flight States (Appendix A & Appendix D)
-# ==============================================================================
-STATE_SELF_TEST = 0
-STATE_PAD = 1
-STATE_BOOST = 2
-STATE_DESCENT = 3
-STATE_LANDED = 4
-
-STATE_NAMES = {
-    STATE_SELF_TEST: "SELF_TEST",
-    STATE_PAD: "PAD",
-    STATE_BOOST: "BOOST",
-    STATE_DESCENT: "DESCENT",
-    STATE_LANDED: "LANDED",
-}
-
-# 34-byte little-endian binary telemetry frame format (PDR Appendix D):
-#   0..1   pkt_num            uint16 (H)
-#   2      state              uint8  (B)
-#   3..6   mission_time_ms    uint32 (I)
-#   7..10  pressure_pa        uint32 (I)
-#   11..12 air_temp_c_x100    int16  (h)
-#   13..14 chamber_a_temp_x100 int16 (h)
-#   15..16 chamber_b_temp_x100 int16 (h)
-#   17..20 light_a            uint32 (I)
-#   21..24 light_b            uint32 (I)
-#   25..26 peak_accel_g_x10   uint16 (H)
-#   27..28 rms_jerk_gps       uint16 (H)
-#   29..30 battery_mv         uint16 (H)
-#   31     heater_duty_pct    uint8  (B)
-#   32..33 crc16              uint16 (H)
-TELEM_STRUCT_NO_CRC = "<HBIIhhhIIHHHB"
-TELEM_STRUCT_FULL = "<HBIIhhhIIHHHBH"
-
-
-def crc16_ccitt(data_bytes, poly=0x1021, init_val=0xFFFF):
-    """Compute 16-bit CRC-CCITT over data_bytes (bytes 0..31 of the 34-byte frame)."""
-    crc = init_val
-    for b in data_bytes:
-        crc ^= (b & 0xFF) << 8
-        for _ in range(8):
-            if crc & 0x8000:
-                crc = ((crc << 1) ^ poly) & 0xFFFF
-            else:
-                crc = (crc << 1) & 0xFFFF
-    return crc
-
-
-def pack_telemetry_frame(
-    pkt_num,
-    state,
-    mission_time_ms,
-    pressure_pa,
-    air_temp_c,
-    chamber_a_c,
-    chamber_b_c,
-    light_a_counts,
-    light_b_counts,
-    peak_accel_g,
-    rms_jerk_gps,
-    vbat_v,
-    heater_pct,
-):
-    """Pack the 34-byte little-endian binary telemetry frame with CRC-16 (PDR Appendix D)."""
-    body = struct.pack(
-        TELEM_STRUCT_NO_CRC,
-        pkt_num & 0xFFFF,
-        state & 0xFF,
-        mission_time_ms & 0xFFFFFFFF,
-        max(0, int(round(pressure_pa))),
-        max(-32768, min(32767, int(round(air_temp_c * 100.0)))),
-        max(-32768, min(32767, int(round(chamber_a_c * 100.0)))),
-        max(-32768, min(32767, int(round(chamber_b_c * 100.0)))),
-        max(0, int(light_a_counts)) & 0xFFFFFFFF,
-        max(0, int(light_b_counts)) & 0xFFFFFFFF,
-        max(0, min(65535, int(round(peak_accel_g * 10.0)))),
-        max(0, min(65535, int(round(rms_jerk_gps)))),
-        max(0, min(65535, int(round(vbat_v * 1000.0)))),
-        max(0, min(100, int(round(heater_pct)))),
-    )
-    crc = crc16_ccitt(body)
-    return body + struct.pack("<H", crc)
-
-
-def pack_beacon(count, vbat_v, minutes):
-    """The 10-byte find-me beacon: b"VB", number, battery in mV, minutes since landing, CRC-16."""
-    body = b"VB" + struct.pack("<HHH", count & 0xFFFF, max(0, min(65535, int(vbat_v * 1000.0))), min(65535, minutes))
-    return body + struct.pack("<H", crc16_ccitt(body))
-
-
-def flew_before(mark=False):
-    """True if this can has flown since the file "flew" was last deleted. mark=True: it is flying now."""
-    try:
-        with open("flew", "w" if mark else "r"):
-            return True
-    except OSError:
-        return False
+LOG_HEAD = ("pkt_num,state,mission_time_ms,pressure_pa,air_temp_c,chamber_a_c,chamber_b_c,light_a,light_b,peak_accel_g,rms_jerk_gps,battery_mv,"
+            "heater_duty_pct,rel_alt_m,legs_told,accel_g,flashes_a,flashes_b,health")
+ARC = ((950, 1.5, 12.0), (1950, 13.5, 31.0), (2950, 38.0, 61.0), (3950, 69.0, 101.0))      # ms before the top, and how much lower a stone then is: 4.9, 19.6, 44 and 78 m, more with drag
+LAG_S = 300.0              # thermistor A's difference from the water (NTC_A_LAG_C) takes about this long to build up
 
 
 class HeaterPID:
     """
     PI thermal controller for the Chamber A heater. Flat out until about 1.5 C below the target, then just enough to hold it.
     Target setpoint: 22.0 +/- 1.0 C (PDR Section 2.1 & Requirement S2).
-    Safety cut-outs: battery < 3.50 V or Chamber A >= 30.0 C.
+    Safety cut-outs: Chamber A >= 30.0 C, or battery < HEATER_OFF_V, and then on again only above HEATER_ON_V, or it would switch on and off all the time.
     kp: % of full power per C, ki: % per C and second. The vial takes a quarter of an hour to follow, hence the slow ki.
     """
 
@@ -252,9 +62,11 @@ class HeaterPID:
         self.kp = kp
         self.ki = ki
         self.integral = 0.0        # % of full power
+        self.low = False           # battery too low
 
     def update(self, temp_c, dt_s, vbat_v):
-        if temp_c is None or vbat_v < 3.50 or temp_c >= 30.0:
+        self.low = vbat_v < (HEATER_ON_V if self.low else HEATER_OFF_V)
+        if temp_c is None or self.low or temp_c >= 30.0:
             self.integral = 0.0
             return 0.0
         err = self.setpoint - temp_c
@@ -265,506 +77,772 @@ class HeaterPID:
         return max(0.0, min(HEATER_MAX_PCT, self.kp * err + self.integral))
 
 
-# Rev E latch ring: an arm on the servo's shaft, with a peg in the ring's slot. Seen from above the arm swings CLOCKWISE from LOCK to RELEASE:
-# LOCK is 40 deg one side of "arm pointing straight out at the ring", RELEASE 60 deg the other side (the hooks are free from about 35 deg on).
-# Measure both numbers on the bench with servo_cal.py:
-#   SERVO_OUT_DEG = servo angle at which the arm points straight out (the shaft's teeth are 17 deg apart, so it can be off by up to 9)
-#   SERVO_DIR     = +1 if the angle has to go UP to swing from LOCK to RELEASE, -1 if it has to go down
-SERVO_OUT_DEG = 90.0
-SERVO_DIR = -1
-SERVO_LOCK_DEG = SERVO_OUT_DEG - SERVO_DIR * 40.0      # 130 as it stands
-SERVO_RELEASE_DEG = SERVO_OUT_DEG + SERVO_DIR * 60.0   # 30 as it stands
-assert 0.0 <= SERVO_LOCK_DEG <= 180.0 and 0.0 <= SERVO_RELEASE_DEG <= 180.0, "servo angles outside MG90S travel"
+def height_m(pressure_pa, pad_pa):
+    return 44330.0 * (1.0 - (pressure_pa / pad_pa) ** 0.1903)
 
 
-SERVO_MS = 700             # how long the servo gets power for one swing
+def number(v, form):
+    """a number for the log. A value that couldn't be measured leaves its place empty"""
+    return "" if v is None else form % v
 
 
-def servo_on(servo_pwr_pin, servo_pwm, angle_deg):
-    """Power MG90S via Q2 AO3400A low-side switch and send it to angle_deg."""
-    duty_us = int(500 + (max(0.0, min(180.0, angle_deg)) / 180.0) * 2000)
-    servo_pwr_pin.value(1)
-    servo_pwm.duty_ns(duty_us * 1000)
-
-
-def servo_off(servo_pwr_pin, servo_pwm):
-    """Cut its power (0 mA idle)."""
-    servo_pwm.duty_ns(0)
-    servo_pwr_pin.value(0)
-
-
-def lock_landing_legs(servo_pwr_pin, servo_pwm):
-    """Turn the latch ring to LOCK. Runs at every switch-on: hold the three legs shut and switch on. Harmless if they are locked already, or out."""
-    servo_on(servo_pwr_pin, servo_pwm, SERVO_LOCK_DEG)
-    time.sleep_ms(SERVO_MS)
-    servo_off(servo_pwr_pin, servo_pwm)
-
-
-def release_landing_legs(servo_pwr_pin, servo_pwm):
-    """
-    Release the 3 spring-loaded landing legs in DESCENT before touchdown
-    (at 150 m above pad or 15 s post-apogee). Swings the MG90S arm 100 deg (LOCK -> RELEASE), which turns the ring
-    until its three gaps reach the leg hooks. Doesn't wait for it: the main loop carries on and cuts the power SERVO_MS later.
-    """
-    servo_on(servo_pwr_pin, servo_pwm, SERVO_RELEASE_DEG)
-
-
-class LightSensor:
-    """A TSL2591 that is allowed to fail: a loose wire costs its readings, not the flight. Tried again every 2 s."""
-
-    def __init__(self, i2c, name):
-        self.i2c, self.name, self.dev, self.next_ms = i2c, name, None, time.ticks_ms()
-
-    def counts(self):
-        now = time.ticks_ms()
-        try:
-            if self.dev is None:
-                if time.ticks_diff(now, self.next_ms) < 0:
-                    return 0
-                self.dev = TSL2591_I2C(self.i2c)
-            return self.dev.read_raw_and_lux()[2]
-        except Exception as e:
-            print("TSL2591 chamber", self.name, "not answering:", e)
-            self.dev, self.next_ms = None, time.ticks_add(now, 2000)
-            return 0
-
-
-class FlightRadio:
-    """The Ra-02. After landing it is the only way to find the can, so it is checked before every packet and set up again if need be."""
-
-    def __init__(self, spi):
-        self.spi = spi
-        self.dev = None
-        self.start()
-
-    def start(self):
-        self.dev = None
-        try:
-            self.dev = SX1278(
-                self.spi,
-                cs=Pin(PIN_RA_CS, Pin.OUT, value=1),
-                rst=Pin(PIN_RA_RESET, Pin.OUT, value=1),
-                dio0=Pin(PIN_RA_DIO0, Pin.IN),
-                freq_mhz=LORA_FREQ_MHZ,
-                tx_power_dbm=LORA_TX_DBM,
-            )
-            print("LoRa channel %d: %.3f MHz, %+d dBm" % (LORA_CHANNEL, LORA_FREQ_MHZ, LORA_TX_DBM))
-        except Exception as e:
-            print("SX1278 LoRa init warning:", e)
-
-    def send(self, packet, slow=False):
-        """slow: SF12, for the beacon. If anything goes wrong the next packet starts with a fresh set-up."""
-        try:
-            if self.dev is None or not self.dev.settings_ok():
-                self.start()
-            if self.dev is not None:
-                if slow:
-                    self.dev.set_spreading(12)
-                self.dev.send_packet(packet, timeout_ms=3000 if slow else 500)
-                if slow:
-                    self.dev.set_spreading(8)
-        except Exception as e:
-            print("radio failed:", e)
-            self.dev = None
-
-
-class FlightLog:
-    """flight_log.csv. If the flash is full or fails, logging stops and the flight goes on."""
-
+class Flight:
     def __init__(self):
-        self.f = None
-        try:
-            self.f = open("flight_log.csv", "a")
-        except OSError as e:
-            print("no log file:", e)
+        self.led = Pin(PIN_STATUS_LED, Pin.OUT, value=1)
+        self.servo = LegServo()
+        self.heater = PWM(Pin(PIN_HEATER_PWM))
+        self.heater.freq(1000)
+        self.heater.duty_u16(0)
+        self.uart = UART(0, baudrate=115200, tx=Pin(PIN_UART_TX), rx=Pin(PIN_UART_RX))
+        self.adc_vbat, self.adc_ntc_a, self.adc_ntc_b = ADC(Pin(PIN_BATT_SENSE)), ADC(Pin(PIN_NTC_A)), ADC(Pin(PIN_NTC_B))
 
-    def write(self, *lines, flush=False):
-        if self.f is None:
+        cs_press, cs_imu = Pin(PIN_PRESS_CS, Pin.OUT, value=1), Pin(PIN_IMU_CS, Pin.OUT, value=1)       # both off before anything uses their shared wires
+        spi1 = SPI(1, baudrate=2_000_000, polarity=1, phase=1, sck=Pin(PIN_SPI1_SCLK), mosi=Pin(PIN_SPI1_MOSI), miso=Pin(PIN_SPI1_MISO))
+        self.baro, self.accel = Baro(spi1, cs_press), Accel(spi1, cs_imu)
+        # 100 kHz: the light sensors hang on 10 cm of wire, and their boards pull the lines up too weakly for 400. timeout: a missing one may cost 5 ms, not 50
+        self.light_a = Light(I2C(0, scl=Pin(PIN_I2C0_SCL), sda=Pin(PIN_I2C0_SDA), freq=100_000, timeout=5_000), "A", NO_LIGHT_A, FULL_LIGHT_A)
+        self.light_b = Light(I2C(1, scl=Pin(PIN_I2C1_SCL), sda=Pin(PIN_I2C1_SDA), freq=100_000, timeout=5_000), "B", NO_LIGHT_B, FULL_LIGHT_B)
+        self.radio = FlightRadio(SPI(0, baudrate=4_000_000, polarity=0, phase=0, sck=Pin(PIN_RA_SCLK), mosi=Pin(PIN_RA_MOSI), miso=Pin(PIN_RA_MISO)))
+
+        self.state = STATE_SELF_TEST
+        self.boot_ms = self.now = self.beat_ms = self.last_height_ms = self.last_pull_ms = time.ticks_ms()
+        self.pad_pa = None                 # air pressure at the pad: height 0
+        self.pressure_pa = self.air_c = self.pull_g = self.ntc_a = self.ntc_b = None
+        self.vbat = 0.0
+        self.height = 0.0                  # the last good one, in m above the pad
+        self.height_ok = False
+        self.recent, self.seen = [], []    # heights of the last 3 s, and what the last look round saw
+        self.falling = self.steady = self.still = False
+        self.arc, self.track = False, []   # over the top in the curve of a thrown stone. The heights of the last 4 s
+        self.high_at = self.back_at = None # when it was first 50 m up, and when the pressure sensor last came back
+        self.alone = False                 # only the pressure sensor has shown the flight
+        self.climb_n = self.sink_n = self.low_n = self.high_n = self.still_n = 0      # readings in a row
+        self.push_ms = self.coast_ms = self.stand_ms = 0               # for how long without a break
+        self.top_m, self.top_at = 0.0, self.now
+
+        self.locked = False                # the legs have been locked since this switch-on
+        self.confirmed = False             # it has really flown
+        self.told = False                  # the servo has been told to open the legs. Where the legs really are, nothing on board can tell
+        self.tries = 0                     # how often it has been told since this switch-on
+        self.restarted = False             # the power came back in mid-air
+        self.pushed = self.coasted = self.fell = False
+        self.kick = None                   # how fast the strongest push must have made it, in m/s. None: the accelerometer didn't see all of it
+        self.shove = 0.0                   # the same, but of what it has seen: it was at least this much
+        self.burst, self.lull = 0.0, 0     # the push that is going on, and for how long it has paused
+        self.rested = False                # it has been watching since before the push
+        self.held_ms = self.boot_ms        # when the watch on the pad began
+        self.noted = False                 # the rocket's push is in the record
+        self.early = False                 # the pressure said it was high before anything had pushed it there
+        self.floated_at = None             # when it was last weightless for a while
+        self.zeroed = False                # the accelerometer knows what 1 g looks like. Until then it proves nothing: each axis can be 6 g off
+        self.calm_ms = 0                   # for how long the pull hasn't changed
+        self.level, self.part, self.part_n = [], 0.0, 0         # the pull over the last 3 s, averaged over 0.2 s each
+        self.quiet = False                 # it stands dead still, says the accelerometer
+        self.hung = False                  # since the restart it has hung from something: about 1 g, but never still
+        self.fresh = False                 # the record is from this very flight
+        self.unsure = False                # both sensors dead after a flight: nobody knows whether it still flies
+        self.hard = 0                      # how many of the last look round's readings were hard pushes
+        self.few = False                   # it had a pressure, but too few readings to tell how fast that changes
+        self.light_s, self.light_at = 0.0, None        # how long it has been weightless since the launch, and when last
+        self.knock_ms = None               # the last recorded knock
+        self.boost_ms = self.top_ms = self.told_ms = 0
+        self.landed_s = 0.0
+
+        self.pid = HeaterPID(setpoint_c=HEAT_TO_C)
+        self.heater_pct = self.heater_mean = 0.0
+        self.old_flight = False            # the file "flew" is from an earlier flight, or from one that has just ended with a jolt
+        self.find_ms = self.beacon_ms = None
+        self.beacons = 0
+        self.resting = False
+        self.wdt = None
+
+        self.peak_g, self.past_200, self.hardest_g = None, False, 0.0
+        self.last_pull, self.jerk_sum, self.jerk_n = None, 0.0, 0
+        self.ring = []                     # the last 5 s of lines on the pad
+        self.pkt_num, self.last_tx_ms = 0, self.boot_ms
+        self.unsaved, self.quick, self.knocks_left = 0, True, 200
+        self.waiting = []                  # knocks that still have to go into the log
+        self.saved_pa = None               # the pad's pressure as it is in the file
+        self.log = FlightLog()
+        self.headed, self.pad_log_ms = False, None
+
+    # ==========================================================================
+    # Switch-on: standing still, or has the power come back in mid-air?
+    # ==========================================================================
+    def switch_on(self):
+        phase, old_pa, zero = read_record()
+        self.old_flight = phase in ("B", "F", "R", "L", "?")
+        if zero:
+            self.accel.off, self.zeroed = zero, True
+        tail, rounds, stood = self.log.tail(), 0, False
+        while True:
+            speed, pa, weightless = self.look_round()
+            rounds += 1
+            stood = stood or self.quiet
+            self.fresh = phase in ("B", "F", "R") and self.same_flight(tail)
+            weightless = weightless and zero is not None           # a chip that has never been zeroed can read 0 g while it stands
+            moving = abs(speed) > MOVING_MPS or weightless or self.hard >= 3 and zero is not None      # or it has just been pushed: look again, it may be on its way up
+            if self.quiet and (self.accel.watching or (pa and not moving and not self.few)):
+                break                      # dead still: it stands, even if the pressure says something else
+            if self.pull_g is None and not pa:                     # nothing to go by at all. In the middle of a flight better not touch the legs
+                self.unsure = self.fresh
+                break
+            if not moving and pa and not self.quiet:
+                if self.few and rounds < 6:
+                    continue               # the pressure sensor has only just come back: nobody knows yet whether it moves
+                if rounds > 1 or not old_pa or abs(pa - old_pa) < 150.0:
+                    break                  # restless, but its height stays the same: in somebody's hands
+                continue                   # 12 m or more off the last pad's pressure: other weather, or right at the top of a flight. Two more seconds tell
+            if self.pull_g is not None and not weightless and not self.accel.watching and (self.quiet or not pa):
+                self.accel.watch()         # the pressure says it moves, or says nothing, and the accelerometer isn't sure: look more closely
+                continue
+            if rounds > 5:
+                break                      # thrown about for ten seconds: then take it from here
+            if stood and not pa:
+                return self.wait_until_still()                     # it kept still a moment ago, so it is in somebody's hands
+            up = height_m(pa, old_pa) if pa and old_pa else None
+            if self.fresh and (up is None or up > 20.0):
+                return self.carry_on(phase, old_pa or pa, speed)
+            if speed > MOVING_MPS or weightless or (up is not None and up > REAL_FLIGHT_M):
+                return self.carry_on("", old_pa or pa, speed)      # it was switched off before the flight was confirmed. It has to show that it really flies
+            if not pa:
+                return self.wait_until_still()
+        if self.unsure:
+            return self.wait_until_still()
+        if self.fresh and phase != "B" and (not pa or old_pa and abs(pa - old_pa) < 150.0):
+            # it stands where it took off (within 12 m of height, if that can be told): it has just come down, and the power failed on the way or as it landed
+            self.accel.watch(False)
+            self.pad_pa, self.locked, self.confirmed, self.told = old_pa, True, True, phase == "R"
+            self.recover_knocks()
+            self.log.write("RESTART,%d,on the ground after a flight. Readings are missing before this line" % self.ms(), flush=True)
+            self.land()
             return
-        try:
-            for line in lines:
-                self.f.write(line + "\n")
-            if flush:
-                self.f.flush()
-        except OSError as e:
-            print("logging stopped:", e)
-            self.f = None
+        # it stands, before a flight: lock the legs, take this pressure as height 0 and this pull as 1 g
+        if self.old_flight:
+            print("this can has flown: beacon on. Before a new flight delete flight_log.csv and flew")
+        self.accel.watch(False)
+        if not self.lifting():             # the rocket may go off at this very moment. Then leave the legs as they are and get on with it
+            self.locked = True
+            self.servo.to(SERVO_LOCK_DEG)
+            time.sleep_ms(SERVO_MS)
+            self.servo.off()
+        if not self.lifting():
+            self.zeroed = self.accel.zero() or self.zeroed
+        if zero and max(abs(a - b) for a, b in zip(zero, self.accel.off)) > 0.5:
+            print("the accelerometer's zero can't have moved that far: the can wasn't upright, or not still. The old zero counts. If that is wrong, delete flew")
+            self.accel.use_zero(zero)
+        self.pad_pa = pa
+        self.state = STATE_PAD
+        self.level = []
+        self.held_up()
+        self.accel.watch()
+        self.recover_knocks()
+        if self.old_flight:
+            self.log.write("RESTART,%d,switched on again without clearing the last flight" % self.ms(), flush=True)
+        self.record("L" if self.old_flight else "P")
+
+    def lifting(self):
+        """pushed or weightless right now? Only an accelerometer that knows its zero can tell"""
+        g = self.accel.pull() if self.zeroed else None
+        return g is not None and not COAST_G < g < 2.0
+
+    def held_up(self):
+        """does it stand or hang at about 1 g as the watch on the pad begins? Then no push can have been missed"""
+        g = self.accel.pull(32) if self.zeroed else None
+        self.rested, self.held_ms = g is not None and 0.7 < g < 1.3, time.ticks_ms()
+        self.kick = 0.0 if self.rested else None
+
+    def same_flight(self, tail):
+        """is the record from a moment ago? Then the battery and the vials are as the log's last line says. After a day in a drawer they aren't"""
+        if tail is None:
+            return False
+        near = [-far < a - b < far + more for a, b, far, more in ((tail[0], self.vbat * 1000.0, 80.0, 0.0), (tail[1], self.ntc_a, 0.7, NTC_A_LAG_C), (tail[2], self.ntc_b, 0.7, 0.0)) if a is not None and b is not None]
+        return len(near) > 1 and all(near)
+
+    def wait_until_still(self):
+        """no telling whether it stands or flies. So neither lock the legs nor open them. Once it is dead still it stands, see follow()"""
+        self.state = STATE_PAD
+        self.held_up()
+        self.accel.watch()
+        self.recover_knocks()
+        self.log.write("RESTART,%d,no telling whether it stands or flies. The legs are left as they are until it is still" % self.ms(), flush=True)
+
+    def look_round(self):
+        """two seconds of readings: (speed in m/s, up is plus; mean pressure or None; weightless?), and self.quiet. Packets go out meanwhile"""
+        seen, light, pulls, self.hard = [], 0, [], 0
+        for i in range(32 if self.accel.watching else 20):          # to look closely takes three seconds
+            self.now = time.ticks_ms()
+            self.read_slow()
+            r = self.baro.read()
+            if r:
+                self.air_c, self.pressure_pa = r[0] - AIR_WARM_C, r[1]
+                seen.append((self.now, r[1]))
+            else:
+                self.air_c = self.pressure_pa = None
+            if self.accel.watching:
+                q = self.accel.batch()
+                g = None if q is None else sum(q) / len(q) if q else self.pull_g
+                self.feel(q or ())
+            else:
+                self.fetch_knock()
+                g = self.accel.pull(32)
+                pulls.append(g)
+            self.pull_g = g
+            if g is not None and g > KNOCK_G:
+                self.hard += 1
+            if g is not None and g < COAST_G:
+                light += 1
+                if light * 100 >= FLOAT_MS:
+                    self.floated_at = self.now
+            if i % 8 == 2:
+                self.send_packet()
+            time.sleep_ms(max(0, 100 - time.ticks_diff(time.ticks_ms(), self.now)))
+        if not self.accel.watching:
+            self.fetch_knock()             # before the recorder may be switched off
+        pulls = [g for g in pulls if g is not None]
+        if pulls:                          # the recorder for knocks is on, so there are only single looks: good enough for a first impression
+            self.quiet, hangs = self.calm(pulls, ROUGH_STILL_G) if len(pulls) > 15 else (False, False)
+            self.hung = self.hung or hangs
+        self.seen, self.few = seen, 0 < len(seen) < 12
+        if len(seen) < 12:
+            return 0.0, (sum(p for _, p in seen) / len(seen) if seen and not self.baro.fault else None), light > 12       # one that sticks gives four numbers first
+        k, start = len(seen) // 3, seen[0][0]                   # the first third of the two seconds against the last
+        t0, t1 = [sum(time.ticks_diff(t, start) for t, _ in part) / k for part in (seen[:k], seen[-k:])]
+        p0, p1 = [sum(p for _, p in part) / k for part in (seen[:k], seen[-k:])]
+        return -height_m(p0, p1) / (t1 - t0) * 1000.0, sum(p for _, p in seen) / len(seen), light > 12
+
+    @staticmethod
+    def calm(q, limit):
+        """(does it stand dead still?, does it hang and swing at about 1 g?)"""
+        m = sum(q) / len(q)
+        still = math.sqrt(sum((v - m) ** 2 for v in q) / len(q)) < limit
+        return still and m > 0.6, not still and min(q) > 0.4 and max(q) < 1.7
+
+    def feel(self, q):
+        """the same from every reading of the last 3 s, 100 a second: five times as sharp"""
+        for v in q:
+            self.part += v
+            self.part_n += 1
+            if self.part_n == 20:
+                self.level.append(self.part / 20)
+                self.part, self.part_n = 0.0, 0
+        while len(self.level) > 15:
+            self.level.pop(0)
+        self.quiet, hangs = self.calm(self.level, STILL_G) if len(self.level) == 15 else (False, False)
+        self.hung = self.hung or hangs
+        self.calm_ms = 0 if hangs or len(self.level) < 15 or max(self.level) - min(self.level) > 5 * STILL_G else self.calm_ms + 10 * len(q)
+        self.quiet = self.quiet or self.calm_ms > 12_000        # nothing floats that long: then the accelerometer's zero is wrong, and it stands
+
+    def carry_on(self, phase, pad_pa, speed):
+        """back in mid-air. Same height 0 as before, and never lock the legs up here. The record alone moves nothing: see may_open()"""
+        self.pad_pa, self.restarted, self.kick = pad_pa, True, None
+        self.confirmed = phase in ("F", "R")
+        now = time.ticks_ms()
+        falls = speed < -MOVING_MPS
+        self.boost_ms, self.top_ms = now, time.ticks_add(now, -1500) if falls else now      # to be that fast by now, it must have been at the top 1.5 s ago or more
+        self.state = STATE_BOOST if speed > 0.0 or not self.confirmed else STATE_DESCENT
+        if pad_pa and self.pressure_pa:
+            self.recent = [(t, height_m(p, pad_pa)) for t, p in self.seen[::2]]             # what it has just seen counts too
+        low = self.pressure_pa is None or falls and height_m(self.pressure_pa, pad_pa) < WATCH_M
+        self.accel.watch(not low)          # it only has to see whether it hangs if the legs may still open. Otherwise it had better record the landing
+        self.recover_knocks()
+        self.log.write("RESTART,%d,in mid-air, was %s. Readings are missing before this line" % (self.ms(), phase or "?"), flush=True)
+        self.start_watchdog()
+
+    def record(self, phase):
+        if write_record(phase, self.pad_pa or 0.0, self.accel.off):
+            self.saved_pa = self.pad_pa
+
+    def recover_knocks(self):
+        """knocks that were saved in a hurry before the power went: into the log with them"""
+        old = self.log.left_over()
+        if old and self.log.write(*[knock_line(t_ms, raw, self.accel.off)[0] for t_ms, raw in old], flush=True):
+            self.log.forget()
+
+    # ==========================================================================
+    # One turn of the loop, five times a second
+    # ==========================================================================
+    def turn(self):
+        last = self.now
+        self.now = time.ticks_ms()
+        self.dt = max(0.02, time.ticks_diff(self.now, last) / 1000.0)
+        self.read_slow()
+        self.read_height()
+        self.read_pull()
+        self.light_a.look()
+        self.light_b.look()
+        self.heat()
+        if self.servo.since is not None and time.ticks_diff(self.now, self.servo.since) >= SERVO_MS:
+            self.servo.off()
+        self.follow()
+        self.find()
+        self.report()
+        self.blink()
+        if self.wdt is not None:
+            self.wdt.feed()
+        self.wait()
+
+    def ms(self):
+        return time.ticks_diff(time.ticks_ms(), self.boot_ms)
+
+    def read_slow(self):
+        self.vbat = read_battery_voltage(self.adc_vbat) * (BATTERY_SCALE or 1.0)
+        self.ntc_a, self.ntc_b = read_ntc_temp_c(self.adc_ntc_a), read_ntc_temp_c(self.adc_ntc_b)
+
+    def read_height(self):
+        """Height above the pad, and what it is doing. Every decision needs several readings in a row, so that one odd one (a gust, or the rocket's
+        ejection charge) decides nothing"""
+        self.height_ok = self.falling = self.steady = self.still = False
+        was_still, self.still_n = self.still_n, 0
+        r = self.baro.read()
+        if r is None:                      # a gap decides nothing either way: the counts below wait for the next reading
+            self.air_c = self.pressure_pa = None
+            return
+        self.air_c, self.pressure_pa = r[0] - AIR_WARM_C, r[1]
+        if self.pad_pa is None:            # there was no reading at switch-on. On the pad this one will do. In the air nobody knows the height
+            if self.state != STATE_PAD:
+                return
+            self.pad_pa = r[1]
+        before, self.height = self.height, height_m(r[1], self.pad_pa)
+        h = self.height
+        if time.ticks_diff(self.now, self.last_height_ms) > 1_000:
+            self.back_at = self.now            # after a gap nobody knows when it passed 50 m
+        self.height_ok, self.last_height_ms = True, self.now
+        if min(h, before) > self.top_m:                     # a height only counts as reached if two readings in a row say so
+            self.top_m, self.top_at = min(h, before), self.now
+            self.early = self.early or self.state == STATE_BOOST and not self.fits()
+            self.arc = all(lo <= self.top_m - next((v for t, v in reversed(self.track) if time.ticks_diff(self.now, t) >= ms), -1e9) <= hi for ms, lo, hi in ARC)
+        self.climb_n = self.climb_n + 1 if h > CLIMB_M else 0
+        self.high_n = self.high_n + 1 if h > REAL_FLIGHT_M else 0
+        self.sink_n = self.sink_n + 1 if h < self.top_m - 5.0 else 0
+        self.low_n = self.low_n + 1 if h < RELEASE_M else 0
+        self.track.append((self.now, h))
+        if len(self.track) > 22:
+            self.track.pop(0)
+        if self.high_n == 3 and self.high_at is None:
+            self.high_at = self.now
+        q = self.recent
+        q.append((self.now, h))
+        while len(q) > 1 and time.ticks_diff(self.now, q[0][0]) > 3200:
+            q.pop(0)
+        if time.ticks_diff(self.now, q[0][0]) > 2600:
+            k = len(q) // 3
+            steps = q[0][1] - q[k][1], q[k][1] - q[2 * k][1], q[2 * k][1] - q[-1][1]
+            self.falling = FALL_STEP_M < min(steps) and max(steps) < 60.0
+            self.steady = self.falling and max(steps) < min(20.0, 1.6 * min(steps))          # as on a parachute
+            self.still = abs(sum(h for _, h in q[:k]) - sum(h for _, h in q[-k:])) < STILL_M * k
+            self.still_n = was_still + 1 if self.still else 0
+
+    def read_pull(self):
+        """How hard it is pulled, and since when. On the pad and during the launch from every one of the 100 readings a second, in flight from one look a turn"""
+        self.fetch_knock()
+        if self.accel.watching:
+            q, step = self.accel.batch(), 10
+            self.feel(q or ())
+            g = sum(q[-8:]) / len(q[-8:]) if q else None
+        else:
+            g, step = self.accel.pull(), LOOP_MS
+            q = None if g is None else [g]
+            self.quiet = self.rested = False
+        if q is None:
+            self.quiet = False
+            if time.ticks_diff(self.now, self.held_ms) > 300:            # in the first moment it only has to show two different readings first
+                self.rested = False
+                if not self.confirmed and not self.coasted and (self.push_ms or not self.pushed):
+                    self.kick = None       # it missed a part of the push, or all of it
+            self.pull_g = self.last_pull = None
+            self.push_ms = self.coast_ms = self.stand_ms = 0
+            return
+        if step == 10 and len(q) > 30 and self.burst and q[0] > 2.0:       # the chip keeps 32. If the memory held us up during the push, the oldest are lost: fill them in
+            self.burst += (q[0] - 1.0) * 0.00981 * max(0, time.ticks_diff(self.now, self.last_pull_ms) - 10 * len(q))
+        self.last_pull_ms = self.now
+        if not q:                          # none has come in since the last turn
+            return
+        self.pull_g = g
+        for v in q:
+            # a motor shakes, and a can that floats bumps into the wall now and then: a short break costs three times its length, it doesn't start the count again
+            self.push_ms = self.push_ms + step if v > KNOCK_G else max(0, self.push_ms - 3 * step)
+            self.coast_ms = min(5_000, self.coast_ms + step) if v < COAST_G else max(0, self.coast_ms - 3 * step)
+            self.stand_ms = self.stand_ms + step if 0.7 < v < 1.3 else 0
+            self.pushed = self.pushed or self.push_ms >= PUSH_MS
+            if self.coast_ms >= FLOAT_MS:
+                self.floated_at = self.now
+            if step == 10:
+                self.lull = 0 if v > 2.0 else self.lull + step
+                self.rested = self.rested or self.lull >= 100
+                if self.state == STATE_PAD and self.lull >= 1_000 and len(self.level) >= 5 and 0.8 < sum(self.level[-5:]) / 5 < 1.25:
+                    self.kick, self.shove, self.pushed = 0.0, 0.0, False         # no push for a second, and it is held up by something: none is going on, start afresh.
+                                                                                 # Without the second half it would forget a launch that it has only seen the end of
+                if v > 2.0 and not self.rested:
+                    self.kick = None       # switched on in the middle of it: nobody knows how long it has pushed already
+                self.burst = self.burst + (v - 1.0) * 0.0981 if v > 2.0 else self.burst if self.lull <= 20 else 0.0      # a motor shakes: one or two low readings don't end a push
+                self.shove = max(self.shove, self.burst)
+                if self.kick is not None:
+                    self.kick = max(self.kick, self.burst)
+            self.coasted = self.coasted or self.coast_ms >= COAST_MS
+        if not self.zeroed:
+            self.pushed = self.coasted = self.hung = False
+            self.floated_at = None
+        if self.quiet and not self.confirmed and not self.restarted:
+            self.pushed, self.kick, self.shove = False, 0.0, 0.0         # it stands, so that push was something else. A rocket that spins can feel like 1 g too, but never as still
+        top = max(q)
+        self.peak_g = top if self.peak_g is None else max(self.peak_g, top)
+        if self.last_pull is not None:
+            self.jerk_sum += ((g - self.last_pull) / self.dt) ** 2      # from readings 0.2 s apart: shows shaking. The jerk of a knock is in its own line of the log
+            self.jerk_n += 1
+        self.last_pull = g
+        if g < COAST_G and self.state == STATE_BOOST:
+            self.light_s, self.light_at = self.light_s + self.dt, self.now
+
+    def fetch_knock(self):
+        """a knock the accelerometer has recorded: into the small file at once, into the log at the next turn"""
+        raw = self.accel.fetch()
+        if raw is None and self.accel.knocked():       # it takes 7.5 ms to record one. Reading anything else from the chip meanwhile would take pieces out of it
+            for _ in range(15):
+                time.sleep_ms(1)
+                raw = self.accel.fetch()
+                if raw:
+                    break
+            else:
+                self.accel.again()         # it never finished: start listening afresh, or it would miss the next one
+        if raw:
+            t_ms = self.ms()
+            self.log.hurry(t_ms, raw)
+            self.waiting.append((t_ms, raw))
+            self.knock_ms = time.ticks_ms()
+
+    def heat(self):
+        """vial A. The code adds what the thermistor reads too little (NTC_A_LAG_C) with the heater's power over the last minutes"""
+        if self.ntc_a is not None:
+            self.ntc_a += NTC_A_LAG_C * self.heater_mean / 100.0
+        pct = self.pid.update(self.ntc_a, self.dt, self.vbat)
+        if self.resting or self.servo.since is not None or (self.state == STATE_DESCENT and self.height_ok and self.height < SAVE_ALL_M):
+            pct = 0.0                      # also while the servo moves: the two never pull on the battery together
+        self.heater_mean += (pct - self.heater_mean) * min(1.0, self.dt / LAG_S)
+        if pct != self.heater_pct:
+            self.heater.duty_u16(int(pct / 100.0 * 65535))
+        self.heater_pct = pct
+
+    # ==========================================================================
+    # PDR flight state machine (Appendix A)
+    # ==========================================================================
+    def follow(self):
+        now = self.now
+        no_height = time.ticks_diff(now, self.last_height_ms) > 2000        # no pressure sensor, or it has stopped answering
+        no_pull = time.ticks_diff(now, self.last_pull_ms) > 2000
+
+        if self.restarted and not self.told and self.quiet and self.knock_ms is None and self.state in (STATE_BOOST, STATE_DESCENT):
+            self.back_on_the_pad()               # dead still for three seconds: it stands. It was the pressure that moved, or the record was an old one
+
+        if self.state == STATE_PAD:
+            if not self.locked and (self.still or self.quiet or (no_height and no_pull and not self.unsure)):       # it wasn't clear before whether it stands
+                self.locked = True
+                self.servo.to(SERVO_LOCK_DEG)
+                self.record("L" if self.old_flight else "P")
+            if not self.zeroed and self.calm_ms > 3_000 and not self.climb_n:
+                self.zeroed = self.accel.zero()                    # it wasn't there at switch-on
+            if self.height_ok and self.climb_n == 0:
+                self.pad_pa += (self.pressure_pa - self.pad_pa) * min(1.0, self.dt / 30.0)      # follow the weather, and a walk to the pad
+                if self.saved_pa and abs(self.pad_pa - self.saved_pa) > 36.0 and not self.old_flight:       # 3 m
+                    self.record("P")
+            if self.climb_n >= 3 and self.height_ok or self.push_ms >= KNOCK_FOR_MS:
+                self.state, self.boost_ms = STATE_BOOST, now
+                self.top_m, self.top_at = max(0.0, self.height if self.height_ok else 0.0), now
+                self.pushed, self.coasted = self.push_ms >= PUSH_MS, False
+                self.light_s, self.light_at, self.high_at, self.early, self.noted = 0.0, None, None, False, False
+                self.light_a.flashes = self.light_b.flashes = 0
+                self.head()
+                self.log.write(*self.ring, flush=True)
+                self.ring = []
+
+        elif self.state == STATE_BOOST:
+            since = time.ticks_diff(now, self.boost_ms)
+            if self.pushed:
+                self.start_watchdog()                    # no hand pushes like that: from here on every second counts
+            if not self.confirmed and not self.noted and self.shove >= KICK_MPS:
+                self.noted = True
+                self.record("B")                         # a rocket's push. If the power goes now, that is the proof of the launch
+            if not self.confirmed and self.really_flies(no_height, no_pull):
+                self.confirmed = True
+                if not self.restarted:
+                    self.accel.watch(False)              # from here on it records knocks
+                self.record("F")
+                self.start_watchdog()
+            elif since >= KNOCK_MS and not self.restarted:
+                self.accel.watch(False)                  # whatever this is, record its landing
+            if self.confirmed:
+                if not self.fits():
+                    self.back_on_the_pad()               # the pressure says it is higher than its push could ever have carried it: then it is the pressure that is wrong
+                elif self.sink_n >= 3 or (since >= BOOST_MAX_MS and not DROP_TEST):
+                    self.state, self.top_ms = STATE_DESCENT, self.top_at
+                elif no_height:
+                    # the last weightless moment was about the top. If there was none, its push says how long it went up: a tenth of a second for every m/s, a little less with drag
+                    top = self.light_at if self.light_at is not None else time.ticks_add(self.boost_ms, min(BLIND_MS, int(90 * (self.shove or 1000.0))))
+                    if time.ticks_diff(now, top) >= CLEAR_MS and since >= 70 * self.shove + CLEAR_MS:
+                        self.state, self.top_ms = STATE_DESCENT, top
+            elif (since >= KNOCK_MS and (self.climb_n == 0 or self.still_n >= 15)) or since >= BOOST_MAX_MS:
+                self.back_on_the_pad()                   # only a knock, or a pressure sensor that has shifted: back at the pad's height, or 6 s without moving at another
+
+        elif self.state == STATE_DESCENT:
+            since = time.ticks_diff(now, self.top_ms)
+            self.fell = self.fell or self.falling
+            if self.told or since >= 12_000:
+                self.log.get_ready()
+            down = no_height and self.knock_ms is not None and time.ticks_diff(self.knock_ms, self.top_ms) > 5_000 and self.stand_ms >= 1_000      # a knock, and now it lies still
+            if not self.told and not down:
+                low = self.low_n >= 5 and since >= CLEAR_MS
+                if ((no_height and since >= self.blind_wait()) or (self.height_ok and self.fell and (low or since >= RELEASE_MS))) and self.may_open(no_height, no_pull):
+                    self.open_legs()
+                    self.record("R")
+                elif self.accel.watching and self.hung and (no_height or self.falling and self.height < WATCH_M):
+                    self.accel.watch(False)              # too late for the legs, or no telling when. Then at least record the landing
+            elif 0 < self.tries < 3 and time.ticks_diff(now, self.told_ms) >= AGAIN_MS * self.tries:
+                self.tries += 1
+                self.servo.to(SERVO_RELEASE_DEG)
+            # Touchdown: near the ground, and the height has stopped changing for 5 s. Gusts make single readings jump by metres
+            if since >= (max(BLIND_LANDED_MS, int(130 * self.guess_top())) if no_height else LANDED_MS) or (down and self.stand_ms >= 8_000):       # 130 ms for every metre: 8 m/s
+                self.land()
+            elif self.still and self.height < 30.0:
+                self.landed_s += self.dt
+                if self.landed_s >= 5.0:
+                    self.land()
+            elif self.height_ok:
+                self.landed_s = 0.0
+
+    def fits(self):
+        """can the push it felt have carried it that high? At most v squared / 2g, and here twice that, because no reading is perfect"""
+        return DROP_TEST or self.kick is None or not self.early and self.top_m <= self.kick ** 2 / 9.81 + 20.0
+
+    def rocket(self, n):
+        """has it felt a rocket's push, more than 4 g for 0.3 s and 30 m/s in all, and none since for n times 0.2 s? No hand can push like that"""
+        return self.pushed and self.shove >= KICK_MPS and len(self.level) >= n and max(self.level[-n:]) < 2.5
+
+    def really_flies(self, no_height, no_pull):
+        """One sensor alone may be broken, so two have to agree, unless one is known to be dead. Then the other has to show a whole flight, which no pad ever does"""
+        high = self.high_n >= 3
+        if DROP_TEST:
+            return high
+        if no_height:                                    # a real push, and then weightless for as long as a throw that fast lasts at the very least. If it spins too fast for that
+                                                         # to show: a rocket's push, and three seconds later it is still not at rest
+            return self.shove >= KICK_MPS and self.light_s >= max(2.0, 0.04 * self.shove) or self.rocket(15) and not self.quiet
+        if self.restarted:                               # the power was gone at the launch. The record knows of the push, or it has just been weightless, and now it hangs and falls
+            return high and self.falling and self.hung and (self.fresh or self.floated_at is not None and time.ticks_diff(self.now, self.floated_at) < 8_000)
+        if high and (self.coasted or self.rocket(3)):    # a rocket is 50 m up within two seconds of its push. Weightless comes a little later, at the latest at the top
+            soon = self.high_at is not None and (time.ticks_diff(self.high_at, self.boost_ms) < SOON_MS or self.back_at is not None and time.ticks_diff(self.high_at, self.back_at) < 1_000)
+            return soon and self.fits() and (self.kick is not None or self.arc)       # it can't have seen the whole push: then the climb has to end like a thrown stone's
+        self.alone = no_pull and high and self.top_m >= NO_ACC_M and self.arc and self.steady
+        return self.alone
+
+    def may_open(self, no_height, no_pull):
+        """the last question before the legs open: does what the accelerometer knows speak against it?"""
+        if self.quiet or not self.fits():                # it stands
+            return False
+        if self.alone:                                   # the pressure alone: only if it comes down like something on a parachute
+            return self.steady
+        if self.restarted:                               # without a pressure sensor nobody knows any more whether it still flies. Then the legs stay as they are
+            return not no_height and (self.steady and self.fresh if no_pull else self.hung or self.fresh and len(self.level) == 15)
+        return True
+
+    def back_on_the_pad(self):
+        self.state, self.pad_log_ms = STATE_PAD, None
+        self.climb_n = 0
+        self.accel.watch()
+        if self.top_m >= 2 * REAL_FLIGHT_M or self.noted or self.restarted or not self.height_ok or self.pull_g is None:
+            self.find_ms = self.beacon_ms = self.now     # it may have flown after all, with a sensor that died. Then the beacon has to be on
+        if self.confirmed or self.restarted or self.noted:
+            self.confirmed = self.restarted = self.fresh = self.fell = self.pushed = self.coasted = self.hung = self.alone = False
+            self.floated_at = None
+            self.record("L" if self.old_flight else "P")
+        if self.height_ok:
+            self.pad_pa, self.recent = self.pressure_pa, []
+
+    def guess_top(self):
+        """m: the highest it has seen, or what the weightless time and the push say. A rocket that spins feels less weightless, and one with much drag comes to 60 % of
+        what its push is good for"""
+        return max(self.top_m, 4.9 * self.light_s ** 2, 0.03 * self.shove ** 2)
+
+    def blind_wait(self):
+        """ms from the top until the legs open if nobody knows the height: 15 s, or less if it didn't go high enough for that. Then when it should be 80 m up"""
+        return max(CLEAR_MS, min(RELEASE_MS, int((self.guess_top() - 80.0) / 11.5 * 1000.0)))
+
+    def open_legs(self):
+        """Swings the arm 100 deg, LOCK -> RELEASE, which turns the ring until its three gaps reach the leg hooks. The loop carries on meanwhile"""
+        self.servo.to(SERVO_RELEASE_DEG)
+        self.told, self.tries, self.told_ms = True, 1, time.ticks_ms()
+        self.accel.watch(False)            # after a restart it was still watching. The landing comes next
+
+    def land(self):
+        self.state = STATE_LANDED
+        self.accel.watch(False)
+        self.find_ms = self.now
+        self.beacon_ms = time.ticks_add(self.now, 2_000 - BEACON_MS)       # the first beacon soon
+        self.record("L")
+
+    def start_watchdog(self):
+        if self.wdt is None:
+            self.wdt = WDT(timeout=3000)       # from here on a program that hangs restarts itself; it can't be switched off again
+
+    # ==========================================================================
+    # Finding it afterwards
+    # ==========================================================================
+    def find(self):
+        now = self.now
+        if self.find_ms is None:
+            if self.old_flight and self.state == STATE_PAD and self.ms() > 30_000:
+                self.find_ms = self.beacon_ms = now
+            return
+        if self.state in (STATE_BOOST, STATE_DESCENT):
+            self.find_ms = None                 # a new flight
+            return
+        if not self.resting and self.state == STATE_LANDED and time.ticks_diff(now, self.find_ms) > REST_AFTER_MS:
+            self.resting = True
+            self.log.write(flush=True)
+        # The chirp, only after a landing. If this run has let the legs go it moves where they are free. If not, where they are held: then nothing can open,
+        # not even if this is only an old record that was never cleared and the can is on its way into the next rocket
+        if self.state == STATE_LANDED and self.tries in (0, 3):
+            beat = time.ticks_diff(now, self.find_ms) // LOOP_MS % (CHIRP_MS // LOOP_MS * (3 if self.resting else 1))
+            if 20 <= beat < 26 and self.vbat > 3.4:
+                rest = SERVO_RELEASE_DEG if self.tries else SERVO_LOCK_DEG
+                back = -SERVO_DIR if self.tries else SERVO_DIR
+                self.servo.to(rest + (back * CHIRP_DEG if beat % 2 else 0.0))
+            elif self.servo.since is not None:
+                self.servo.off()
+        elif self.state == STATE_LANDED and self.tries < 3:
+            self.tries = 3
+
+    # ==========================================================================
+    # Log and radio
+    # ==========================================================================
+    def health(self):
+        h = self.baro.fault | self.accel.fault | self.light_a.fault | self.light_b.fault | self.light_a.glare | self.light_b.glare | self.log.fault | self.radio.fault
+        if self.past_200:
+            h |= PAST_200
+        if self.ntc_a is None:
+            h |= NO_NTC_A
+        if self.ntc_b is None:
+            h |= NO_NTC_B
+        if self.old_flight and self.state == STATE_PAD:
+            h |= OLD_FLIGHT
+        if HEATER_MAX_PCT == 0.0 or self.pid.low:
+            h |= NO_HEATER
+        if DROP_TEST:
+            h |= TEST_MODE
+        return h
+
+    def rms_jerk(self):
+        return math.sqrt(self.jerk_sum / self.jerk_n) if self.jerk_n else (None if self.pull_g is None else 0.0)
+
+    def line(self):
+        n = number
+        return ",".join((
+            str(self.pkt_num), STATE_NAMES[self.state], str(time.ticks_diff(self.now, self.boot_ms)), n(self.pressure_pa, "%.0f"), n(self.air_c, "%.2f"),
+            n(self.ntc_a, "%.2f"), n(self.ntc_b, "%.2f"), n(self.light_a.counts, "%d"), n(self.light_b.counts, "%d"), n(self.peak_g, "%.1f"),
+            n(self.rms_jerk(), "%.0f"), "%.0f" % (self.vbat * 1000.0), "%.0f" % self.heater_pct, n(self.height if self.height_ok else None, "%.1f"),
+            str(int(self.told)), n(self.pull_g, "%.2f"), str(self.light_a.flashes), str(self.light_b.flashes), str(self.health())))
+
+    def send_packet(self):
+        """False if the radio is still busy with the one before, or has sent enough for this hour"""
+        s = self.state | (LOCKED if self.locked and not self.told else 0) | (RESTARTED if self.restarted else 0) | (CONFIRMED if self.confirmed else 0) | (LEGS_TOLD if self.told else 0)
+        peak = self.peak_g
+        if self.state == STATE_LANDED and self.hardest_g:
+            peak = self.hardest_g               # after landing the hardest knock of the whole flight, in case its own packet was lost
+        ok = self.radio.send(pack_telemetry_frame(
+            self.pkt_num, s, time.ticks_diff(self.now, self.boot_ms), self.pressure_pa, self.air_c, self.ntc_a, self.ntc_b, self.light_a.peak, self.light_b.peak,
+            self.health(), self.light_a.flashes, self.light_b.flashes, peak, self.rms_jerk(), self.vbat, self.heater_pct))
+        self.last_tx_ms = self.now
+        self.pkt_num = (self.pkt_num + 1) & 0xFFFF
+        self.light_a.sent()
+        self.light_b.sent()
+        self.peak_g, self.past_200, self.jerk_sum, self.jerk_n = self.pull_g, False, 0.0, 0
+        return ok
+
+    def report(self):
+        now, state, knocks = self.now, self.state, []
+        for t_ms, raw in self.waiting:
+            text, top, full = knock_line(t_ms, raw, self.accel.off)
+            self.peak_g = max(self.peak_g or 0.0, top)
+            self.hardest_g = max(self.hardest_g, top)
+            self.past_200 = self.past_200 or full > 0
+            if self.knocks_left and state != STATE_PAD:       # rough handling can't fill the memory
+                self.knocks_left -= 1
+                knocks.append(text)
+        self.waiting = []
+
+        # one look at 8 m already means packets as in flight: with a dead accelerometer the launch only counts after a second. If it was the wind, that costs a packet or two
+        quick = state in (STATE_BOOST, STATE_DESCENT) or state == STATE_PAD and self.height_ok and self.height > QUICK_M
+        period = TX_PERIOD_FLIGHT_MS if quick else TX_PERIOD_LANDED_MS if self.find_ms is not None else TX_PERIOD_GROUND_MS
+        send = time.ticks_diff(now, self.last_tx_ms) >= period - LOOP_MS // 2 and not self.radio.busy()      # the turn of the loop nearest to the period
+        line = self.line()
+        if send:                                               # first the radio, which then sends on its own, then the flash, which keeps the program waiting
+            self.uart.write(line + "\r\n")
+            self.send_packet()
+        elif self.find_ms is not None and time.ticks_diff(now, self.beacon_ms) >= BEACON_MS and not self.radio.busy():
+            self.beacon_ms = now
+            self.beacons += 1
+            self.radio.send(pack_beacon(self.beacons, self.vbat, time.ticks_diff(now, self.find_ms) // 60_000), slow=True)
+
+        if state in (STATE_PAD, STATE_LANDED):
+            self.radio.air.keep()
+        if knocks:
+            self.log.write(*knocks, flush=True)
+        elif state == STATE_LANDED:
+            self.log.done()
+        if state == STATE_PAD:
+            if self.pad_log_ms is None or time.ticks_diff(now, self.pad_log_ms) >= PAD_LOG_MS:       # shows afterwards how warm vial A was while it waited
+                self.pad_log_ms = now
+                self.head()
+                self.log.write(line, flush=True)
+            else:
+                self.ring.append(line)
+            if len(self.ring) > 5000 // LOOP_MS:
+                self.ring.pop(0)
+        elif state != STATE_LANDED or (send and not self.resting):      # after landing one line per packet is plenty
+            self.unsaved += 1
+            near = state == STATE_DESCENT and (self.height < SAVE_ALL_M or not self.height_ok)
+            save = self.unsaved >= 5 or state == STATE_LANDED or (self.quick and near)
+            t0 = time.ticks_ms()
+            self.log.write(line, flush=save)
+            if save:
+                self.unsaved = 0
+                self.quick = time.ticks_diff(time.ticks_ms(), t0) < LOOP_MS // 2      # a slow memory chip may only save once a second
+
+    def head(self):
+        """the names of the columns, once after every switch-on"""
+        if not self.headed:
+            self.headed = self.log.write(LOG_HEAD)
+
+    def blink(self):
+        """dark in flight: the light sensors count single photons"""
+        up = self.ms()
+        if up < LED_MS or (self.find_ms is not None and time.ticks_diff(self.now, self.find_ms) > LED_MS):
+            wrong = self.health() & ~PAST_200
+            self.led.value(up // (LOOP_MS if wrong else 1000) % 2)
+        else:
+            self.led.value(0)
+
+    def wait(self):
+        """until the next turn. A turn that took too long is made up for in the next ones. A knock is fetched and saved the moment it is recorded"""
+        self.beat_ms = time.ticks_add(self.beat_ms, LOOP_MS)
+        left = time.ticks_diff(self.beat_ms, time.ticks_ms())
+        if left < -1000:
+            self.beat_ms = time.ticks_ms()
+        if left > 60:
+            gc.collect()
+        while True:
+            if self.accel.knocked():
+                self.fetch_knock()
+            left = time.ticks_diff(self.beat_ms, time.ticks_ms())
+            if left <= 0:
+                return
+            time.sleep_ms(min(left, 2))
 
 
 def main():
-    led = Pin(PIN_STATUS_LED, Pin.OUT, value=1)
-    uart = UART(0, baudrate=115200, tx=Pin(PIN_UART_TX), rx=Pin(PIN_UART_RX))
-
-    # Heater PWM on GP8 (1 kHz)
-    heater_pwm = PWM(Pin(PIN_HEATER_PWM))
-    heater_pwm.freq(1000)
-    heater_pwm.duty_u16(0)
-
-    # Servo power gate (GP9) & 50 Hz PWM (GP10) - strictly OFF at boot
-    servo_pwr = Pin(PIN_SERVO_PWR, Pin.OUT, value=0)
-    servo_pwm = PWM(Pin(PIN_SERVO_PWM))
-    servo_pwm.freq(50)
-    servo_pwm.duty_ns(0)
-    lock_landing_legs(servo_pwr, servo_pwm)
-
-    # Analog channels (ADC0=VBAT, ADC1=NTC_A, ADC2=NTC_B)
-    adc_vbat = ADC(Pin(PIN_BATT_SENSE))
-    adc_ntc_a = ADC(Pin(PIN_NTC_A))
-    adc_ntc_b = ADC(Pin(PIN_NTC_B))
-
-    # SPI1 for BMP280 (U6) and ADXL375 (U4)
-    cs_press = Pin(PIN_PRESS_CS, Pin.OUT, value=1)
-    cs_imu = Pin(PIN_IMU_CS, Pin.OUT, value=1)
-    Pin(PIN_IMU_INT1, Pin.IN, Pin.PULL_DOWN)
-    spi1 = SPI(
-        1,
-        baudrate=2_000_000,
-        polarity=1,
-        phase=1,
-        sck=Pin(PIN_SPI1_SCLK),
-        mosi=Pin(PIN_SPI1_MOSI),
-        miso=Pin(PIN_SPI1_MISO),
-    )
-
-    # State 0: SELF_TEST
-    state = STATE_SELF_TEST
-    bmp = None
-    imu = None
-    try:
-        bmp = BMP280_SPI(spi1, cs_press)
-    except Exception as e:
-        print("BMP280 init warning:", e)
-
-    try:
-        imu = ADXL375_SPI(spi1, cs_imu, shock_threshold_g=SHOCK_G)
-        imu.zero()
-    except Exception as e:
-        print("ADXL375 init warning:", e)
-
-    # I2C0 (Chamber A TSL2591 U7) & I2C1 (Chamber B TSL2591 U8)
-    i2c0 = I2C(0, scl=Pin(PIN_I2C0_SCL), sda=Pin(PIN_I2C0_SDA), freq=400_000)
-    i2c1 = I2C(1, scl=Pin(PIN_I2C1_SCL), sda=Pin(PIN_I2C1_SDA), freq=400_000)
-    Pin(PIN_INT_A, Pin.IN, Pin.PULL_UP)
-    Pin(PIN_INT_B, Pin.IN, Pin.PULL_UP)
-
-    lux_a = LightSensor(i2c0, "A")
-    lux_b = LightSensor(i2c1, "B")
-
-    # SPI0 for Ai-Thinker Ra-02 SX1278 LoRa (U5) on LORA_FREQ_MHZ (SF8, BW125, CR4/5) at LORA_TX_DBM
-    spi0 = SPI(
-        0,
-        baudrate=4_000_000,
-        polarity=0,
-        phase=0,
-        sck=Pin(PIN_RA_SCLK),
-        mosi=Pin(PIN_RA_MOSI),
-        miso=Pin(PIN_RA_MISO),
-    )
-    lora = FlightRadio(spi0)
-
-    # Ground level: wait for the first real measurement, then average 2 s
-    ground_alt_m = 0.0
-    if bmp is not None:
-        heights = []
-        if bmp.wait_ready():
-            for _ in range(20):
-                try:
-                    heights.append(bmp.read()[2])
-                except Exception:
-                    pass
-                time.sleep_ms(100)
-        if heights:
-            ground_alt_m = sum(heights) / len(heights)
-        else:
-            print("BMP280 gives no readings: flying without it")
-            bmp = None
-
-    pid = HeaterPID(setpoint_c=22.0)
-    heater_avg_pct = 0.0       # heater power over the last few minutes, for NTC_A_LAG_C
-    # Self-test complete -> transition to State 1: PAD
-    state = STATE_PAD
-
-    alt_max_m = 0.0
-    prev_alt_m = 0.0
-    rel_alt_m, temp_bmp_c, pressure_pa = 0.0, 0.0, 101325.0
-    recent = []                # heights of the last 3 s
-    climb_n = sink_n = low_n = felt_n = 0
-    flew = False               # has really been up REAL_FLIGHT_M
-    felt = False               # the accelerometer felt a push that lasted, so a launch and not a knock
-    t_boost_ms = 0
-    t_apogee_ms = 0
-    wdt = None
-    legs_deployed = False
-    servo_since_ms = None      # when the legs' servo was switched on, until it is switched off again
-    old_flight = flew_before()  # it was flying before this switch-on, so perhaps it lies in the grass after a knock
-    find_since_ms = None       # when it started to call for help
-    beacons = 0
-    resting = False            # landed a while ago: nothing but the beacon now
-    if old_flight:
-        print("this can has flown: beacon on. Before a new flight delete flight_log.csv and flew")
-    landed_stable_s = 0.0
-
-    # 5-second RAM ring buffer (25 entries at 5 Hz loop rate) for pre-launch capture
-    ring_buffer = []
-    RING_BUFFER_MAX = 25
-
-    pkt_num = 0
-    boot_ms = time.ticks_ms()
-    prev_ms = boot_ms
-    last_height_ms = boot_ms
-    last_tx_ms = boot_ms
-    beat_ms = boot_ms
-    prev_amag_g = 1.0
-    window_peak_g = 1.0
-    jerk_sq_sum = 0.0
-    jerk_samples = 0
-    unsaved = 0                # lines written since the log was last saved
-    quick = True               # the last save fitted into its turn of the loop. A slow memory chip may only save once a second, or radio frames come late
-    shocks_left = 200          # SHOCK lines written at most, so rough handling can't fill the memory
-
-    log = FlightLog()
-    log.write(
-        "pkt_num,state,mission_time_ms,pressure_pa,air_temp_c,chamber_a_c,chamber_b_c,"
-        "light_a,light_b,peak_accel_g,rms_jerk_gps,battery_mv,heater_duty_pct,"
-        "rel_alt_m,legs_deployed,crc16_hex"
-    )
-
+    flight = Flight()
+    flight.switch_on()
+    flight.beat_ms = time.ticks_ms()
     while True:
-        now_ms = time.ticks_ms()
-        mission_time_ms = time.ticks_diff(now_ms, boot_ms)
-        dt_s = max(0.02, time.ticks_diff(now_ms, prev_ms) / 1000.0)
-        prev_ms = now_ms
-
-        vbat_v = read_battery_voltage(adc_vbat)
-        ntc_a_c = read_ntc_temp_c(adc_ntc_a)
-        ntc_b_c = read_ntc_temp_c(adc_ntc_b)
-
-        height_ok = False
-        if bmp is not None:
-            try:
-                temp_bmp_c, press_hpa, abs_alt_m = bmp.read()
-                pressure_pa = press_hpa * 100.0
-                rel_alt_m = abs_alt_m - ground_alt_m
-                height_ok = True
-                last_height_ms = now_ms
-            except Exception as e:      # keep the last good numbers
-                print("BMP280 read failed:", e)
-
-        held_m = min(rel_alt_m, prev_alt_m)      # a height only counts as reached if two readings in a row say so
-        prev_alt_m = rel_alt_m
-
-        amag_g = 1.0
-        if imu is not None:
-            try:
-                knock = imu.take_shock()
-                if knock:
-                    window_peak_g = max(window_peak_g, max(knock))
-                    if shocks_left:
-                        shocks_left -= 1
-                        log.write("SHOCK,%d,%s" % (mission_time_ms, " ".join("%.0f" % g for g in knock)), flush=True)
-                _, _, _, amag_g = imu.read_accel_g()
-            except Exception as e:
-                print("ADXL375 read failed:", e)
-
-        if amag_g > window_peak_g:
-            window_peak_g = amag_g
-        jerk_gps = abs(amag_g - prev_amag_g) / dt_s
-        prev_amag_g = amag_g
-        jerk_sq_sum += jerk_gps * jerk_gps
-        jerk_samples += 1
-        rms_jerk_gps = math.sqrt(jerk_sq_sum / max(1, jerk_samples))
-
-        light_a_counts = lux_a.counts()
-        light_b_counts = lux_b.counts()
-
-        # Update Chamber A thermal PID (22.0 +/- 1.0 C, cut-out at <3.5 V, >30 C or a faulty thermistor)
-        if ntc_a_c is not None:
-            ntc_a_c += NTC_A_LAG_C * heater_avg_pct / 100.0
-        heater_pct = pid.update(ntc_a_c, dt_s, vbat_v)
-        if resting:
-            heater_pct = 0.0
-        elif state == STATE_LANDED and time.ticks_diff(now_ms, find_since_ms) > REST_AFTER_MS:
-            resting = True
-            log.write(flush=True)
-        heater_avg_pct += (heater_pct - heater_avg_pct) * min(1.0, dt_s / LAG_S)
-        heater_pwm.duty_u16(int((heater_pct / 100.0) * 65535))
-
-        # ======================================================================
-        # What the height is doing. Every decision needs several readings in a row, so that one odd pressure reading
-        # (a gust, or the rocket's ejection charge) can't open the legs
-        # ======================================================================
-        falling = still = False
-        if height_ok:
-            alt_max_m = max(alt_max_m, held_m)
-            climb_n = climb_n + 1 if rel_alt_m > CLIMB_M else 0
-            sink_n = sink_n + 1 if rel_alt_m < alt_max_m - 5.0 else 0
-            low_n = low_n + 1 if rel_alt_m < RELEASE_M else 0
-            recent.append((now_ms, rel_alt_m))
-            while len(recent) > 1 and time.ticks_diff(now_ms, recent[0][0]) > 3200:
-                recent.pop(0)
-            if time.ticks_diff(now_ms, recent[0][0]) > 2600:
-                k = len(recent) // 3
-                steps = (recent[0][1] - recent[k][1], recent[k][1] - recent[2 * k][1], recent[2 * k][1] - recent[-1][1])
-                falling = min(steps) > FALL_STEP_M
-                still = abs(sum(h for _, h in recent[:k]) - sum(h for _, h in recent[-k:])) < STILL_M * k
-        felt_n = felt_n + 1 if amag_g > KNOCK_G else 0
-        blind = time.ticks_diff(now_ms, last_height_ms) > 2000      # no pressure sensor, or it has stopped answering
-
-        if servo_since_ms is not None and time.ticks_diff(now_ms, servo_since_ms) >= SERVO_MS:
-            servo_off(servo_pwr, servo_pwm)
-            servo_since_ms = None
-
-        # ======================================================================
-        # PDR Flight State Machine Transitions (Appendix A)
-        # ======================================================================
-        if state in (STATE_PAD, STATE_BOOST) and falling and not flew:
-            # Coming down fast without having seen a launch: the power was lost and came back in mid-air
-            state = STATE_DESCENT
-            t_apogee_ms = now_ms
-
-        elif state == STATE_PAD:
-            # Servo strictly locked out on PAD
-            servo_pwr.value(0)
-            if height_ok and climb_n == 0:
-                ground_alt_m += rel_alt_m * min(1.0, dt_s / 30.0)      # follow the weather, and a walk to the pad
-            if climb_n >= 3 or amag_g > KNOCK_G:
-                state = STATE_BOOST
-                t_boost_ms = now_ms
-                alt_max_m = max(0.0, held_m)
-                felt = False
-                # Flush 5-second pre-launch RAM ring buffer to flash
-                log.write(*ring_buffer, flush=True)
-                ring_buffer.clear()
-
-        elif state == STATE_BOOST:
-            # Servo strictly locked out during BOOST
-            servo_pwr.value(0)
-            since_ms = time.ticks_diff(now_ms, t_boost_ms)
-            felt = felt or felt_n >= 2
-            if not flew and alt_max_m >= REAL_FLIGHT_M and climb_n >= 3:
-                flew = True
-                flew_before(mark=True)
-            if wdt is None and (flew or felt):
-                wdt = WDT(timeout=8000)          # from here on a program that hangs restarts itself; it can't be switched off again
-            if flew and sink_n >= 3:
-                state = STATE_DESCENT
-                t_apogee_ms = now_ms
-            elif felt and (flew or blind) and since_ms >= BLIND_MS:
-                state = STATE_DESCENT
-                t_apogee_ms = time.ticks_add(now_ms, -RELEASE_MS)
-            elif not flew and climb_n == 0 and not (felt and blind) and since_ms >= KNOCK_MS:
-                state = STATE_PAD                # only a knock
-
-        elif state == STATE_DESCENT:
-            # Pre-touchdown leg release: < 150 m above pad OR >= 15 s after apogee
-            if not legs_deployed:
-                post_apogee_ms = time.ticks_diff(now_ms, t_apogee_ms)
-                if (low_n >= 5 and post_apogee_ms >= CLEAR_MS) or post_apogee_ms >= RELEASE_MS:
-                    release_landing_legs(servo_pwr, servo_pwm)
-                    servo_since_ms = now_ms
-                    legs_deployed = True
-
-            # Touchdown: near the ground, and the height has stopped changing for 5 s. Gusts make single readings jump by metres
-            if time.ticks_diff(now_ms, t_apogee_ms) >= (BLIND_LANDED_MS if blind else LANDED_MS):
-                state = STATE_LANDED
-            elif still and rel_alt_m < 30.0:
-                landed_stable_s += dt_s
-                if landed_stable_s >= 5.0:
-                    state = STATE_LANDED
-            else:
-                landed_stable_s = 0.0
-
-        elif state == STATE_LANDED:
-            # Ensure legs are deployed if DESCENT was very brief in a low-altitude drop test
-            if not legs_deployed:
-                release_landing_legs(servo_pwr, servo_pwm)
-                servo_since_ms = now_ms
-                legs_deployed = True
-
-        # Help people find it: after landing, and after a restart on the ground when it has been flying
-        if find_since_ms is None and (state == STATE_LANDED or (old_flight and state == STATE_PAD and mission_time_ms > 30_000)):
-            find_since_ms = last_beacon_ms = now_ms
-        elif find_since_ms is not None and state not in (STATE_LANDED, STATE_PAD):
-            find_since_ms = None                 # a new flight
-        # The chirp turns the ring in the range where the legs are free. So only after a landing that this run has seen, when they are out
-        # anyway. NEVER on the pad: it would open the legs inside the rocket
-        if state == STATE_LANDED and legs_deployed and servo_since_ms is None:
-            beat = time.ticks_diff(now_ms, find_since_ms) // LOOP_MS % (CHIRP_MS // LOOP_MS * (3 if resting else 1))
-            if 20 <= beat < 26 and vbat_v > 3.4:
-                servo_on(servo_pwr, servo_pwm, SERVO_RELEASE_DEG - (SERVO_DIR * CHIRP_DEG if beat % 2 else 0.0))
-            else:
-                servo_off(servo_pwr, servo_pwm)
-
-        # A thermistor that is unplugged goes out as -99
-        ntc_a_c = -99.0 if ntc_a_c is None else ntc_a_c
-        ntc_b_c = -99.0 if ntc_b_c is None else ntc_b_c
-
-        # Pack 34-byte binary frame with CRC-16
-        frame_bytes = pack_telemetry_frame(
-            pkt_num,
-            state,
-            mission_time_ms,
-            pressure_pa,
-            temp_bmp_c,
-            ntc_a_c,
-            ntc_b_c,
-            light_a_counts,
-            light_b_counts,
-            window_peak_g,
-            rms_jerk_gps,
-            vbat_v,
-            heater_pct,
-        )
-        crc_val = struct.unpack_from("<H", frame_bytes, 32)[0]
-
-        csv_line = (
-            f"{pkt_num},{STATE_NAMES[state]},{mission_time_ms},{int(round(pressure_pa))},"
-            f"{temp_bmp_c:.2f},{ntc_a_c:.2f},{ntc_b_c:.2f},"
-            f"{light_a_counts},{light_b_counts},{window_peak_g:.1f},{int(round(rms_jerk_gps))},"
-            f"{int(round(vbat_v * 1000.0))},{int(round(heater_pct))},"
-            f"{rel_alt_m:.1f},{int(legs_deployed)},0x{crc_val:04X}"
-        )
-
-        # 1 Hz in flight, every 2 s on the pad, every 4 s and a beacon after landing
-        tx_period_ms = TX_PERIOD_FLIGHT_MS if state in (STATE_BOOST, STATE_DESCENT) else TX_PERIOD_LANDED_MS if find_since_ms is not None else TX_PERIOD_GROUND_MS
-        tx_now = time.ticks_diff(now_ms, last_tx_ms) >= tx_period_ms - LOOP_MS // 2      # the turn of the loop nearest to the period
-
-        if state == STATE_PAD:
-            ring_buffer.append(csv_line)
-            if len(ring_buffer) > RING_BUFFER_MAX:
-                ring_buffer.pop(0)
-        elif state != STATE_LANDED or (tx_now and not resting):      # after landing one line per radio frame is plenty
-            unsaved += 1
-            save = unsaved >= 5 or state == STATE_LANDED or (quick and state == STATE_DESCENT and rel_alt_m < SAVE_ALL_M)
-            log.write(csv_line, flush=save)
-            if save:
-                unsaved = 0
-                quick = time.ticks_diff(time.ticks_ms(), now_ms) < LOOP_MS
-
-        # Transmit the 34-byte binary LoRa frame (PDR Section 2.1)
-        if tx_now:
-            last_tx_ms = now_ms
-            pkt_num = (pkt_num + 1) & 0xFFFF
-            uart.write(csv_line + "\r\n")
-            lora.send(frame_bytes)
-            window_peak_g = amag_g
-            jerk_sq_sum = 0.0
-            jerk_samples = 0
-        elif find_since_ms is not None and time.ticks_diff(now_ms, last_beacon_ms) >= BEACON_MS:
-            last_beacon_ms = now_ms
-            beacons += 1
-            lora.send(pack_beacon(beacons, vbat_v, time.ticks_diff(now_ms, find_since_ms) // 60_000), slow=True)
-
-        led.toggle()
-        if wdt is not None:
-            wdt.feed()
-        # Wait for the next beat. A turn that took too long (radio, flash) is made up for in the next ones
-        beat_ms = time.ticks_add(beat_ms, LOOP_MS)
-        wait_ms = time.ticks_diff(beat_ms, time.ticks_ms())
-        if wait_ms > 0:
-            time.sleep_ms(wait_ms)
-        elif wait_ms < -1000:
-            beat_ms = time.ticks_ms()
+        flight.turn()
 
 
 def run():
@@ -774,10 +852,13 @@ def run():
     except Exception as e:
         print("restarting after:", repr(e))
         Pin(PIN_HEATER_PWM, Pin.OUT, value=0)
-        time.sleep_ms(1500)
+        Pin(PIN_SERVO_PWM, Pin.IN, None)
+        Pin(PIN_SERVO_PWR, Pin.OUT, value=0)
+        time.sleep_ms(1000)
         reset()
     finally:
         Pin(PIN_HEATER_PWM, Pin.OUT, value=0)
+        Pin(PIN_SERVO_PWM, Pin.IN, None)
         Pin(PIN_SERVO_PWR, Pin.OUT, value=0)
 
 
