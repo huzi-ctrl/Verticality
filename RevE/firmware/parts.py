@@ -108,10 +108,18 @@ class Accel:
         return None
 
     def zero(self):
-        """still and upright: call this only then. True if it worked"""
+        """still and upright: call this only then. True if it worked. It looks four times within 0.3 s: if that doesn't agree, somebody is moving the can, and a zero
+        taken then would make standing still feel like floating later on. Then the old zero stays"""
         if self.ready():
             try:
-                self.off = self.dev.zero()
+                old, looks = self.off, []
+                for _ in range(4):
+                    looks.append(self.dev.zero(32))
+                if max(max(q) - min(q) for q in zip(*looks)) > ZERO_G:
+                    self.use_zero(old)
+                    print("the can is being moved: the accelerometer's zero has to wait until it is still")
+                    return False
+                self.use_zero(tuple(sum(q) / 4 for q in zip(*looks)))
                 print("accelerometer reads %.1f, %.1f, %.1f g too much on x, y, z. Taken off" % self.off)
                 return True
             except Exception as e:
@@ -345,13 +353,21 @@ class FlightRadio:
         if self.busy() or not self.air.free(ms):
             return False
         try:
-            if self.dev is None or not self.dev.settings_ok():
-                self.fault = NO_RADIO
-                self.start()
-            if self.dev is None or not self.dev.may_send():       # a few kHz off can still be heard, and silence can't. But never outside the band, and never too strong
-                return False
-            self.dev.set_spreading(12 if slow else 8)
-            self.dev.start_packet(packet)
+            for again in (False, True):
+                if self.dev is None or not self.dev.settings_ok():
+                    self.fault = NO_RADIO
+                    self.start()
+                if self.dev is None or not self.dev.may_send():   # a few kHz off can still be heard, and silence can't. But never outside the band, and never too strong
+                    if again:
+                        return False
+                    self.dev = None
+                    continue
+                self.dev.set_spreading(12 if slow else 8)
+                self.dev.start_packet(packet)
+                if again or self.dev.settings_ok():
+                    break
+                self.dev.sleep()               # it lost its settings between the check and the packet: stop within milliseconds, and once more
+                self.dev = None
             self.until = time.ticks_add(time.ticks_ms(), ms * 3 // 2 + 60)
             self.air.add(ms)
             return True
@@ -394,7 +410,7 @@ class FlightLog:
             return False
 
     def tail(self):
-        """battery in mV, vial A and vial B in C as in the last line of the log, or None"""
+        """battery in mV, vial A and vial B in C and the height in m as in the last line of the log, and the state it was in. Or None"""
         try:
             with open("flight_log.csv", "rb") as f:
                 f.seek(max(0, f.seek(0, 2) - 2_000))
@@ -405,7 +421,7 @@ class FlightLog:
             q = lines.pop().split(b",")
             if len(q) > 18 and q[1] in (b"PAD", b"BOOST", b"DESCENT"):
                 try:
-                    return [float(q[i]) if q[i] else None for i in (11, 5, 6)]
+                    return [float(q[i]) if q[i] else None for i in (11, 5, 6, 13)] + [q[1]]
                 except ValueError:
                     return None
             if q[0] not in (b"SHOCK", b"RESTART"):       # the power can go a second time before a line of readings is saved
@@ -490,14 +506,14 @@ def read_record():
         q = body.split()
         if int(seal, 16) != crc16_ccitt(body.encode()) or q[0] not in ("P", "B", "F", "R", "L"):
             raise ValueError
-        return q[0], float(q[1]) or None, (float(q[2]), float(q[3]), float(q[4]))
+        return q[0], float(q[1]) or None, None if q[2] == "-" else (float(q[2]), float(q[3]), float(q[4]))
     except (IndexError, ValueError):
         return "?", None, None
 
 
 def write_record(phase, pad_pa, off):
     """saved in one go: after a power cut there is either the old record or the new one. The checksum at its end proves it"""
-    body = "%s %.0f %.2f %.2f %.2f" % (phase, pad_pa, off[0], off[1], off[2])
+    body = "%s %.0f %s" % (phase, pad_pa, "- - -" if off is None else "%.2f %.2f %.2f" % off)      # off None: the zero isn't known yet
     try:
         with open(RECORD, "w") as f:
             f.write("%s %04X" % (body, crc16_ccitt(body.encode())))

@@ -1,8 +1,8 @@
 """
 TEST 5, the thermistors (TH1, TH2) and the heater (R8).
-FIRST, WITH THE BATTERY UNPLUGGED: the meter across the two big holes of R8 must show 28.0 to 31.5 ohms.
+FIRST, WITH THE BATTERY UNPLUGGED: the meter across the two big holes of R8 must show 28.0 to 31.0 ohms.
 15 means that only one resistor is in there: stop. One alone makes the plastic next to it soft, and no program can notice that.
-Over 31.5 the vial gets too cold in the fridge test: take two other resistors.
+Over 31.0 the vial gets too cold in the fridge test: take two other resistors.
 The test asks for this number and keeps it on the board in heater_ohms.txt, with the date. Without it neither this test nor any other switches the heater on.
 Any soldering on the heater, its wires or R8 makes that number worthless: measure again and run this test again.
 On the bench, tape thermistor A to the heater. In the finished core leave everything as it is and set WHERE = "core":
@@ -76,7 +76,7 @@ def warms_up(t):
         t.check("heater warms A", None)
         return
     log = b.Interval("heater", ("A", "B", "battery", "percent"), 5)
-    t0, on = time.ticks_ms(), 100
+    t0, on, most = time.ticks_ms(), 100, -99
     b.heater(on)
     while time.ticks_diff(time.ticks_ms(), t0) < MINUTES * 60000:
         a = b.thermistor(1)
@@ -84,13 +84,16 @@ def warms_up(t):
             on = 0
             b.heater(0)
             t.note("switched off: " + ("A is lost" if a is None else "%.1f C" % a if a > STOP_C else "battery under 3.5 V"))
-        log.add(a, b.thermistor(2), b.battery(8), on)
+        c = b.thermistor(2)
+        if None not in (a, c):
+            most = max(most, (a - a0) - (c - b0))       # not only at the end: the heater may have switched itself off long before
+        log.add(a, c, b.battery(8), on)
         if log.due():
             log.line()
         time.sleep_ms(200)
     b.heater(0)
-    a, c = b.thermistor(1), b.thermistor(2)
-    t.inside("heater warms A", None if a is None else (a - a0) - (c - b0), 5 if WHERE == "bench" else 1, 60, "C more than B", "heater not on, or A isn't touching it", 1)
+    a = b.thermistor(1)
+    t.inside("heater warms A", None if a is None else most, 5 if WHERE == "bench" else 1, 60, "C more than B", "heater not on, or A isn't touching it", 1)
     time.sleep(30)
     d = b.thermistor(1)
     t.check("cools once it is off", d is not None and a is not None and d < a + 0.3, "" if d is None else "%.1f, 30 s later %.1f C" % (a, d), "HEATER STAYS ON: unplug the battery. Q1, R7 or R9")

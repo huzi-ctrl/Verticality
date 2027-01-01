@@ -10,6 +10,9 @@ so those two have a test of their own, 9b.
 Needs all files of the flight code on the board, next to bench.py. If main.py is running, press Thonny's Stop button first.
 PAD_S is the wait on the pad: 30 for a try, 600 (ten minutes) for the real T10. In "electronics" before the lift-off of the normal flight, the others wait 12 s.
 In "motion" before the knock in the first flight, with the legs pulling on their hooks all the time.
+In "electronics" the heater works as on a cold day: the flight code is told to hold thermistor A at 29 C instead of 22. So A has to lie at the heater, as in test 5.
+Above 30 C the flight code still switches it off by itself.
+"motion" belongs to one pair of servo numbers: after any change of SERVO_OUT_DEG or SERVO_DIR it has to run again.
 If recorded.csv is on the board (a flight_log.csv of an earlier flight, renamed), it is flown too.
 What the flights save goes into a folder called replay, so the log of a real flight is never touched.
 """
@@ -20,13 +23,30 @@ import struct
 import time
 from array import array
 
-import bench as b
 from machine import Timer, mem32
+
+
+def flight_code():
+    """Reads the flight code in, first of all, even before bench.py: for a moment that takes nearly all of the memory. Returns what went wrong.
+    Only the flight code, though: the long run (test 10) and the counter of test 1b are called main.py too, and would start at once"""
+    gc.collect()
+    try:
+        with open("/main.py") as f:
+            if not any(line.startswith("class Flight:") for line in f):
+                return "main.py on the board isn't the flight code"
+        import main
+        return ""
+    except Exception as e:
+        return repr(e)
+
+
+trouble = flight_code()
+import bench as b
 
 MODE = "electronics"
 PAD_S = 30
 FLIGHTS = b.FLIGHTS
-KNOWN = {"main.py": "5054852973c66c76", "parts.py": "2b95e351d072622f", "sensors.py": "06e210b33e74f272", "settings.py": "a2c0483b7c27bbc1", "sx1278.py": "68f980d14c888169"}                  # written by stamp.py from ../manifest.txt: which files belong to the known flight code
+KNOWN = {"main.py": "e2f197aac88229a7", "parts.py": "21e8f85c6af05113", "sensors.py": "06e210b33e74f272", "settings.py": "285a9fe8cea2c834", "sx1278.py": "68f980d14c888169"}                  # written by stamp.py from ../manifest.txt: which files belong to the known flight code
 
 # The rule for letting the legs go. Never less than CLEAR_S after the top. Above RELEASE_M never before TIMER_S after the top. And not much later than it could
 CLEAR_S, RELEASE_M, TIMER_S, LATE_S = 3.0, 150.0, 15.0, 1.7
@@ -216,13 +236,14 @@ class NoDog:
 
 
 def fly(f):
-    """Runs the flight code through one flight. Returns (packets as [start, got out], servo moves as (when, angle), s of each power cut)"""
+    """Runs the flight code through one flight. Returns (packets as [start, got out], servo moves as (when, angle), s of each power cut,
+    how many looks there were, how often the heater was on, and how often heater and servo at the same time)"""
     import main
     from parts import FlightLog, LegServo
     from sensors import ADXL375_SPI, BMP280_SPI
     from sx1278 import SX1278
     main.WDT = NoDog
-    packets, servo, undo, cuts = [], [], [], []
+    packets, servo, undo, cuts, seen = [], [], [], [], [0, 0, 0]
     no_height, no_force = f.name in ("pressure sensor dead", "knock with dead pressure sensor", "shaken and dropped with dead pressure sensor"), f.name in ("accelerometer dead", "pressure drifts with dead accelerometer")
 
     def clock():
@@ -281,7 +302,8 @@ def fly(f):
 
     def start(real):
         def start_packet(self, data):
-            packets.append([f.s(), False])
+            if f.s() > -10:                     # the ones before don't matter, and after ten minutes on the pad there would be no memory left for the list
+                packets.append([f.s(), False])
             return real(self, data)
         return start_packet
 
@@ -309,13 +331,20 @@ def fly(f):
         return to
 
     def look(_):
-        """Forty times a second: is the servo's power on, and what angle does its signal ask for? Read from the chip itself"""
+        """Forty times a second: is the servo's power on, what angle does its signal ask for, and is the heater on? Read from the chip itself"""
+        hot = mem32[0x4005005C] & 0xFFFF and mem32[0x40014044] & 31 == 4          # the heater's share of the time, while its pin belongs to the PWM
+        seen[0] += 1
+        seen[1] += hot > 0
         if mem32[0xD0000010] >> b.SERVO_POWER & 1:
+            seen[2] += hot > 0
             wide = (mem32[0x40050070] & 0xFFFF) / ((mem32[0x40050074] & 0xFFFF) + 1) * 20000
             a = round((wide - 500) / 2000 * 180) if wide > 300 else None
             if a is not None and (not servo or abs(servo[-1][1] - a) > 3):
                 servo.append((f.s(), a))
 
+    if MODE == "electronics":
+        undo.append((main, "HeaterPID", main.HeaterPID))
+        main.HeaterPID = lambda **k: undo[0][2](setpoint_c=29.0)
     timer = Timer(period=25, mode=Timer.PERIODIC, callback=look)
     try:
         for chip, name, make in ((BMP280_SPI, "read", height), (ADXL375_SPI, "read_steady_g", pull), (ADXL375_SPI, "read_batch", batch), (ADXL375_SPI, "shock_raw", shock),
@@ -339,7 +368,7 @@ def fly(f):
         timer.deinit()
         b.safe()
         gc.collect()
-    return packets[:-1], servo, cuts
+    return packets[:-1], servo, cuts, seen
 
 
 def empty_folder():
@@ -350,12 +379,16 @@ def empty_folder():
         os.remove(n)
 
 
-def judge(t, f, packets, servo, cuts):
+def judge(t, f, packets, servo, cuts, seen):
     import settings
     lock, release = settings.SERVO_LOCK_DEG, settings.SERVO_RELEASE_DEG
     free = lambda a: abs(a - release) < abs(a - lock) - 20            # nearer to RELEASE: the hooks let go there
     opened = [(s, a) for s, a in servo if free(a)]
     t.note("servo: " + (", ".join("%.1f s %d deg" % q for q in servo[:9]) or "never moved"))
+    if seen[1]:
+        t.check("heater and servo never on together", not seen[2], "the heater was on for %d %% of the time" % (100 * seen[1] / seen[0]) if not seen[2] else "together in %d of %d looks" % (seen[2], seen[0]), "never fly this version")
+    elif MODE == "electronics":
+        t.note("the heater was never on: HEATER_OHMS isn't typed in, the battery is low, or thermistor A is at 29 C already")
     if not f.air:
         t.check("legs stay shut", not opened, "" if not opened else "OPENED at %.1f s" % opened[0][0], "never fly this version")
         return
@@ -432,20 +465,24 @@ def old_record():
     parts.write_record("R", p.get()[1] + 600.0, (x, y, z + 1.0))
 
 
+def right_code(t):
+    if not b.known_build(t, KNOWN):
+        raise b.Stop("this isn't the known flight code")
+    if trouble:
+        t.check("the flight code loads", False, trouble, "look at the numbers in part 1 of settings.py")
+        raise b.Stop("it wouldn't start")
+
+
 def electronics():
     first = b.Test("9_flight", "the real flight code flies on the table")
     def ready(t):
-        b.known_build(t, KNOWN)
+        right_code(t)
         the_judge(t)
         n = (PAD_S + 55 + 60 * (len(FLIGHTS) - 1)) // 60 + 1
-        if b.ask("Legs tied or arm off, and antenna on? The flights take %d minutes. Then don't touch the board" % n, 60) is None:
+        if b.ask("Legs tied or arm off, antenna on, thermistor A at the heater? The flights take %d minutes. Then don't touch the board" % n, 60) is None:
             t.check("legs tied or arm off", None)
             raise b.Stop("nobody answered")
         t.check("legs tied or arm off", True)
-    try:
-        import main                                         # first of all: reading it in needs one big piece of memory
-    except ImportError:
-        pass                                                # the check of the files says what is missing
     flights = [(n, None) for n in FLIGHTS] + ([("recorded", "/recorded.csv")] if "recorded.csv" in os.listdir("/") else [])
     def all_of_them(t):
         if t.failed or t.skipped:
@@ -460,7 +497,7 @@ def electronics():
 
 def motion():
     def ready(t):
-        b.known_build(t, KNOWN)
+        right_code(t)
         a = b.ask("Is the can standing upright on a glass, legs folded, somebody holding them shut, antenna on, a phone filming? y or n", 180)
         t.check("ready", True if a and a.startswith("y") else None)
         if not a or not a.startswith("y"):

@@ -12,6 +12,11 @@ MINUTES = 3
 BEAT_MS = 200
 
 
+ROUNDS = int(MINUTES * 60000 / BEAT_MS)
+# Reserved first of all. At the end there is still enough memory, but no longer in one piece
+log, late = b.Intense("all_fast", ("round_ms", "sensors_ms10", "save_ms10", "gap_ms"), ROUNDS), [0] * ROUNDS
+
+
 def everything(t):
     radio, press, acc, eyes, wrong = b.Radio(), b.Pressure(), b.Accel(), {}, {}
     here = {"pressure": press.read(0xD0) in (0x58, 0x60) and press.start(), "accelerometer": acc.read(0) == 0xE5}
@@ -33,15 +38,13 @@ def everything(t):
     if here["radio"]:
         radio.start()
     heat = b.heater_as_measured(t) and b.two_resistors()
-    rounds = int(MINUTES * 60000 / BEAT_MS)
-    log = b.Intense("all_fast", ("round_ms", "sensors_ms10", "save_ms10", "gap_ms"), rounds)
     wrong = {k: 0 for k in here}
     if heat:
         b.heater(40)
-    name, sent, last, longest, volts = "all_try.csv", 0, None, 0, []
+    name, sent, last, longest, lowest = "all_try.csv", 0, None, 0, 9.0
     f = open(name, "w")
-    beat = time.ticks_ms()
-    for k in range(rounds):
+    beat, log.t0 = time.ticks_ms(), time.ticks_us()
+    for k in range(ROUNDS):
         t0, gap, line = time.ticks_us(), 0, [k]
         if here["pressure"]:
             q = press.get()
@@ -60,7 +63,7 @@ def everything(t):
             c = b.thermistor(i)
             wrong[n] += here[n] and c is None
             line.append(c)
-        volts.append(b.battery(8))
+        lowest = min(lowest, b.battery(8))
         t1 = time.ticks_us()
         f.write("%s\n" % (line,))
         f.flush()
@@ -89,14 +92,16 @@ def everything(t):
     b.os.remove(name)
     for k, v in here.items():
         if v:
-            t.check(k, wrong[k] == 0, "%d of %d rounds wrong" % (wrong[k], rounds if k != "radio" else rounds // 5), "fine alone but not here: look at its joints and at the battery")
-    late = sorted(log.v[0])
+            t.check(k, wrong[k] == 0, "%d of %d rounds wrong" % (wrong[k], ROUNDS if k != "radio" else ROUNDS // 5), "fine alone but not here: look at its joints and at the battery")
+    for k in range(ROUNDS):
+        late[k] = log.v[0][k]
+    late.sort()
     t.inside("slowest round", late[-1], 0, 1000, "ms", "", 0)
     t.note("half of the rounds took under %d ms, 99 of 100 under %d ms" % (late[len(late) // 2], late[len(late) * 99 // 100]))
     t.inside("slowest save of one line", max(log.v[2]) / 10, 0, 450, "ms", "the memory chip is slow. The flight code then saves once a second", 0)
     if here["radio"]:
         t.inside("longest gap between packets", longest, 900, 1200, "ms", "the rules ask for one every second", 0)
-    t.inside("lowest battery reading", min(volts), 3.4, 4.3, "V", "charge the battery")
+    t.inside("lowest battery reading", lowest, 3.4, 4.3, "V", "charge the battery")
     t.check("intense log", log.save() is not None)
 
 

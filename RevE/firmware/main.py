@@ -46,6 +46,7 @@ from settings import *
 LOG_HEAD = ("pkt_num,state,mission_time_ms,pressure_pa,air_temp_c,chamber_a_c,chamber_b_c,light_a,light_b,peak_accel_g,rms_jerk_gps,battery_mv,"
             "heater_duty_pct,rel_alt_m,legs_told,accel_g,flashes_a,flashes_b,health")
 ARC = ((950, 1.5, 12.0), (1950, 13.5, 31.0), (2950, 38.0, 61.0), (3950, 69.0, 101.0))      # ms before the top, and how much lower a stone then is: 4.9, 19.6, 44 and 78 m, more with drag
+ARC_HIGH = ARC + ((4950, 108.0, 160.0),)      # over 150 m up it was still climbing freely 5 s before the top: 122 m
 LAG_S = 300.0              # thermistor A's difference from the water (NTC_A_LAG_C) takes about this long to build up
 
 
@@ -113,8 +114,9 @@ class Flight:
         self.height_ok = False
         self.recent, self.seen = [], []    # heights of the last 3 s, and what the last look round saw
         self.falling = self.steady = self.still = False
-        self.arc, self.track = False, []   # over the top in the curve of a thrown stone. The heights of the last 4 s
+        self.arc, self.track = False, []   # over the top in the curve of a thrown stone. The heights of the last 5 s
         self.high_at = self.back_at = None # when it was first 50 m up, and when the pressure sensor last came back
+        self.gap_at = None                 # the same, also after short gaps
         self.alone = False                 # only the pressure sensor has shown the flight
         self.climb_n = self.sink_n = self.low_n = self.high_n = self.still_n = 0      # readings in a row
         self.push_ms = self.coast_ms = self.stand_ms = 0               # for how long without a break
@@ -179,7 +181,7 @@ class Flight:
             speed, pa, weightless = self.look_round()
             rounds += 1
             stood = stood or self.quiet
-            self.fresh = phase in ("B", "F", "R") and self.same_flight(tail)
+            self.fresh = phase in ("B", "F", "R") and self.same_flight(phase, tail, height_m(pa, old_pa) if pa and old_pa else None)
             weightless = weightless and zero is not None           # a chip that has never been zeroed can read 0 g while it stands
             moving = abs(speed) > MOVING_MPS or weightless or self.hard >= 3 and zero is not None      # or it has just been pushed: look again, it may be on its way up
             if self.quiet and (self.accel.watching or (pa and not moving and not self.few)):
@@ -223,7 +225,7 @@ class Flight:
         self.accel.watch(False)
         if not self.lifting():             # the rocket may go off at this very moment. Then leave the legs as they are and get on with it
             self.locked = True
-            self.servo.to(SERVO_LOCK_DEG)
+            self.swing(SERVO_LOCK_DEG)
             time.sleep_ms(SERVO_MS)
             self.servo.off()
         if not self.lifting():
@@ -252,9 +254,14 @@ class Flight:
         self.rested, self.held_ms = g is not None and 0.7 < g < 1.3, time.ticks_ms()
         self.kick = 0.0 if self.rested else None
 
-    def same_flight(self, tail):
-        """is the record from a moment ago? Then the battery and the vials are as the log's last line says. After a day in a drawer they aren't"""
+    def same_flight(self, phase, tail, up):
+        """is the record from a moment ago? Then the battery and the vials are as the log's last line says, and it can't be much lower than it was there.
+        After a day in a drawer they aren't"""
         if tail is None:
+            return False
+        if phase == "R" and tail[4] != b"DESCENT":       # the legs are only ever told on the way down, and the log is saved once a second
+            return False
+        if up is not None and tail[3] is not None and up > 20.0 and tail[3] - up > LOST_M:
             return False
         near = [-far < a - b < far + more for a, b, far, more in ((tail[0], self.vbat * 1000.0, 80.0, 0.0), (tail[1], self.ntc_a, 0.7, NTC_A_LAG_C), (tail[2], self.ntc_b, 0.7, 0.0)) if a is not None and b is not None]
         return len(near) > 1 and all(near)
@@ -350,7 +357,7 @@ class Flight:
         self.start_watchdog()
 
     def record(self, phase):
-        if write_record(phase, self.pad_pa or 0.0, self.accel.off):
+        if write_record(phase, self.pad_pa or 0.0, self.accel.off if self.zeroed else None):
             self.saved_pa = self.pad_pa
 
     def recover_knocks(self):
@@ -407,17 +414,19 @@ class Flight:
         h = self.height
         if time.ticks_diff(self.now, self.last_height_ms) > 1_000:
             self.back_at = self.now            # after a gap nobody knows when it passed 50 m
+        if time.ticks_diff(self.now, self.last_height_ms) > 500:
+            self.gap_at = self.now
         self.height_ok, self.last_height_ms = True, self.now
         if min(h, before) > self.top_m:                     # a height only counts as reached if two readings in a row say so
             self.top_m, self.top_at = min(h, before), self.now
             self.early = self.early or self.state == STATE_BOOST and not self.fits()
-            self.arc = all(lo <= self.top_m - next((v for t, v in reversed(self.track) if time.ticks_diff(self.now, t) >= ms), -1e9) <= hi for ms, lo, hi in ARC)
+            self.arc = all(lo <= self.top_m - next((v for t, v in reversed(self.track) if time.ticks_diff(self.now, t) >= ms), -1e9) <= hi for ms, lo, hi in (ARC_HIGH if self.top_m >= NO_ACC_M else ARC))
         self.climb_n = self.climb_n + 1 if h > CLIMB_M else 0
         self.high_n = self.high_n + 1 if h > REAL_FLIGHT_M else 0
         self.sink_n = self.sink_n + 1 if h < self.top_m - 5.0 else 0
         self.low_n = self.low_n + 1 if h < RELEASE_M else 0
         self.track.append((self.now, h))
-        if len(self.track) > 22:
+        if len(self.track) > 27:
             self.track.pop(0)
         if self.high_n == 3 and self.high_at is None:
             self.high_at = self.now
@@ -511,13 +520,20 @@ class Flight:
             self.waiting.append((t_ms, raw))
             self.knock_ms = time.ticks_ms()
 
+    def swing(self, deg):
+        """every move of the servo goes through here: the heater goes off first, so that the two never pull on the battery together. heat() keeps it off until the servo is done"""
+        self.heater.duty_u16(0)
+        self.heater_pct = 0.0
+        time.sleep_us(1100)                # the PWM only takes the 0 over at the end of its period, 1 ms
+        self.servo.to(deg)
+
     def heat(self):
         """vial A. The code adds what the thermistor reads too little (NTC_A_LAG_C) with the heater's power over the last minutes"""
         if self.ntc_a is not None:
             self.ntc_a += NTC_A_LAG_C * self.heater_mean / 100.0
         pct = self.pid.update(self.ntc_a, self.dt, self.vbat)
         if self.resting or self.servo.since is not None or (self.state == STATE_DESCENT and self.height_ok and self.height < SAVE_ALL_M):
-            pct = 0.0                      # also while the servo moves: the two never pull on the battery together
+            pct = 0.0                      # also while the servo moves, see swing()
         self.heater_mean += (pct - self.heater_mean) * min(1.0, self.dt / LAG_S)
         if pct != self.heater_pct:
             self.heater.duty_u16(int(pct / 100.0 * 65535))
@@ -537,10 +553,12 @@ class Flight:
         if self.state == STATE_PAD:
             if not self.locked and (self.still or self.quiet or (no_height and no_pull and not self.unsure)):       # it wasn't clear before whether it stands
                 self.locked = True
-                self.servo.to(SERVO_LOCK_DEG)
+                self.swing(SERVO_LOCK_DEG)
                 self.record("L" if self.old_flight else "P")
             if not self.zeroed and self.calm_ms > 3_000 and not self.climb_n:
-                self.zeroed = self.accel.zero()                    # it wasn't there at switch-on
+                self.zeroed = self.accel.zero()                    # it wasn't there at switch-on, or somebody was moving the can
+                if self.zeroed:
+                    self.record("L" if self.old_flight else "P")
             if self.height_ok and self.climb_n == 0:
                 self.pad_pa += (self.pressure_pa - self.pad_pa) * min(1.0, self.dt / 30.0)      # follow the weather, and a walk to the pad
                 if self.saved_pa and abs(self.pad_pa - self.saved_pa) > 36.0 and not self.old_flight:       # 3 m
@@ -574,7 +592,7 @@ class Flight:
                 if not self.fits():
                     self.back_on_the_pad()               # the pressure says it is higher than its push could ever have carried it: then it is the pressure that is wrong
                 elif self.sink_n >= 3 or (since >= BOOST_MAX_MS and not DROP_TEST):
-                    self.state, self.top_ms = STATE_DESCENT, self.top_at
+                    self.state, self.top_ms = STATE_DESCENT, self.when_top()
                 elif no_height:
                     # the last weightless moment was about the top. If there was none, its push says how long it went up: a tenth of a second for every m/s, a little less with drag
                     top = self.light_at if self.light_at is not None else time.ticks_add(self.boost_ms, min(BLIND_MS, int(90 * (self.shove or 1000.0))))
@@ -598,7 +616,7 @@ class Flight:
                     self.accel.watch(False)              # too late for the legs, or no telling when. Then at least record the landing
             elif 0 < self.tries < 3 and time.ticks_diff(now, self.told_ms) >= AGAIN_MS * self.tries:
                 self.tries += 1
-                self.servo.to(SERVO_RELEASE_DEG)
+                self.swing(SERVO_RELEASE_DEG)
             # Touchdown: near the ground, and the height has stopped changing for 5 s. Gusts make single readings jump by metres
             if since >= (max(BLIND_LANDED_MS, int(130 * self.guess_top())) if no_height else LANDED_MS) or (down and self.stand_ms >= 8_000):       # 130 ms for every metre: 8 m/s
                 self.land()
@@ -612,6 +630,13 @@ class Flight:
     def fits(self):
         """can the push it felt have carried it that high? At most v squared / 2g, and here twice that, because no reading is perfect"""
         return DROP_TEST or self.kick is None or not self.early and self.top_m <= self.kick ** 2 / 9.81 + 20.0
+
+    def when_top(self):
+        """when was the highest point? If the pressure sensor was silent right after the last height that still went up, the top was somewhere in that gap:
+        then at its last weightless moment, or at the latest when the sensor came back. Too late costs nothing, because below 150 m the height decides"""
+        if self.gap_at is None or time.ticks_diff(self.gap_at, self.top_at) <= 0:
+            return self.top_at
+        return self.light_at if self.light_at is not None and time.ticks_diff(self.light_at, self.top_at) > 0 else self.gap_at
 
     def rocket(self, n):
         """has it felt a rocket's push, more than 4 g for 0.3 s and 30 m/s in all, and none since for n times 0.2 s? No hand can push like that"""
@@ -667,7 +692,7 @@ class Flight:
 
     def open_legs(self):
         """Swings the arm 100 deg, LOCK -> RELEASE, which turns the ring until its three gaps reach the leg hooks. The loop carries on meanwhile"""
-        self.servo.to(SERVO_RELEASE_DEG)
+        self.swing(SERVO_RELEASE_DEG)
         self.told, self.tries, self.told_ms = True, 1, time.ticks_ms()
         self.accel.watch(False)            # after a restart it was still watching. The landing comes next
 
@@ -704,7 +729,7 @@ class Flight:
             if 20 <= beat < 26 and self.vbat > 3.4:
                 rest = SERVO_RELEASE_DEG if self.tries else SERVO_LOCK_DEG
                 back = -SERVO_DIR if self.tries else SERVO_DIR
-                self.servo.to(rest + (back * CHIRP_DEG if beat % 2 else 0.0))
+                self.swing(rest + (back * CHIRP_DEG if beat % 2 else 0.0))
             elif self.servo.since is not None:
                 self.servo.off()
         elif self.state == STATE_LANDED and self.tries < 3:

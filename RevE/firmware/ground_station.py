@@ -10,8 +10,10 @@ copy that counts is the one on the laptop: laptop_log.py saves everything that i
 Lines that start with # are for people:
   # READY / # NOT READY    on the pad: is everything on the can working? Only load it when it says READY
   # WRONG / # ALL WELL     whenever a sensor drops out or comes back
-  # MAIN MISSION           after landing: how many seconds of the flight have a fresh pressure and temperature, by this board's own clock
+  # MAIN MISSION           after landing: how many seconds of the flight have a fresh pressure and temperature, by this board's own clock:
+                           MET, NOT MET or TOO CLOSE TO CALL
   # RADIO                  after landing: how many of the packets sent from the air arrived
+  # GO / NO GO             type g and Enter, just before the can goes into the rocket: is everything right at this moment, vial A included?
   # COUNT                  type c and Enter: how many of the next 50 packets arrive (test T7)
   # FIND                   how strong the can is and whether that got better or worse: turn the antenna and walk to where it gets stronger.
                            Every halving of the distance adds about 12 dB
@@ -40,7 +42,7 @@ FAINTEST_DBM = {8: -126, 12: -136}        # about what the radio can still read
 LOW_MV = 3900                             # don't start a flight on less than this
 
 CSV_HEAD = ("pkt_num,state,mission_time_ms,pressure_pa,air_temp_c,chamber_a_c,chamber_b_c,light_a,light_b,peak_accel_g,rms_jerk_gps,battery_mv,"
-            "heater_duty_pct,flashes_a,flashes_b,confirmed,legs_told,restarted,locked,health,rssi_dbm,snr_db")
+            "heater_duty_pct,flashes_a,flashes_b,confirmed,legs_told,restarted,locked,health,rssi_dbm,snr_db,heard_ms")
 
 
 def crc16_ccitt(data_bytes, poly=0x1021, init_val=0xFFFF):
@@ -95,18 +97,42 @@ def decode_telemetry_frame(raw_bytes):
     }, True
 
 
-def csv_line(d, rssi_dbm, snr_db):
+def csv_line(d, rssi_dbm, snr_db, now_ms):
     n = lambda v, form="%d": "" if v is None else form % v
     return ",".join((
         str(d["pkt_num"]), d["state_name"], str(d["mission_time_ms"]), n(d["pressure_pa"]), n(d["air_temp_c"], "%.2f"), n(d["chamber_a_c"], "%.2f"),
         n(d["chamber_b_c"], "%.2f"), n(d["light_a"]), n(d["light_b"]), n(d["peak_accel_g"], "%.1f"), n(d["rms_jerk_gps"]), str(d["battery_mv"]),
         str(d["heater_duty_pct"]), str(d["flashes_a"]), str(d["flashes_b"]), str(int(d["confirmed"])), str(int(d["legs_told"])), str(int(d["restarted"])), str(int(d["locked"])),
-        str(d["health"]), str(rssi_dbm), "%.1f" % snr_db))
+        str(d["health"]), str(rssi_dbm), "%.1f" % snr_db, str(now_ms)))          # heard_ms: this board's clock, the one that the main mission is measured with
 
 
 def words(health):
     """what is wrong, in words"""
     return [text for i, text in enumerate(HEALTH) if health >> i & 1]
+
+
+def not_ready(d):
+    """what speaks against a flight, in words"""
+    bad = words(d["health"]) + (["battery at %d mV: charge it" % d["battery_mv"]] if d["battery_mv"] < LOW_MV else [])
+    if not d["locked"]:
+        bad.append("the servo hasn't locked the legs yet. Keep the can still")
+    g = d["peak_accel_g"]
+    if g is not None and not 0.6 < g < 1.6:
+        bad.append("accelerometer says %.1f g. If the can stands still: switch it off, stand it upright, switch it on" % g)
+    return bad
+
+
+def last_look(d, age_ms):
+    """the very last question before the can goes into the rocket, answered from the newest packet: GO or NO GO"""
+    if d is None or age_ms > 10_000:
+        return "# NO GO: nothing heard from the can in the last 10 seconds"
+    bad = not_ready(d) if d["state"] == 1 else ["the can doesn't think that it stands on the pad (%s)" % d["state_name"]]
+    a = d["chamber_a_c"]
+    if a is None or not 21.0 <= a <= 23.0:
+        bad.append("vial A %s, it has to be between 21 and 23 C" % ("can't be read" if a is None else "is at %.1f C" % a))
+    if bad:
+        return "# NO GO: " + "; ".join(bad)
+    return "# GO: no faults, legs locked, battery %d mV, vial A at %.1f C" % (d["battery_mv"], a)
 
 
 def decode_beacon(raw_bytes):
@@ -159,22 +185,52 @@ class Copy:
             self.stop(e)
 
 
+def share(heard, start, end):
+    """(worst, best) as (seconds with a fresh pressure and temperature, seconds in all), for every moment at which the flight may have begun and ended.
+    heard: when such packets had arrived; start, end: (earliest, latest), everything in ms on the ground station's clock"""
+    worst = best = None
+    for s in range(int(start[0]), int(start[1]) + 1, 50):
+        bins = sorted(set((int(t - s) // 1000, t) for t in heard if t >= s))
+        for e in range(int(end[0]), int(end[1]) + 1, 50):
+            total, good, last = int(e - s) // 1000 + 1, 0, -1
+            for b, t in bins:
+                if t > e:
+                    break
+                if b != last:
+                    good, last = good + 1, b
+            if worst is None or good * worst[1] < worst[0] * total:
+                worst = (good, total)
+            if best is None or good * best[1] > best[0] * total:
+                best = (good, total)
+    return worst, best
+
+
+def verdict(worst, best):
+    """in words. 80 % are needed"""
+    enough = lambda q: q[0] * 100 >= 80 * q[1]
+    p = tuple(100.0 * q[0] / q[1] for q in (worst, best))
+    return ("%.0f %%" % p[0] if p[1] - p[0] < 0.5 else "%.0f to %.0f %%" % p) + ", 80 are needed: " + ("MET" if enough(worst) else "NOT MET" if not enough(best) else "TOO CLOSE TO CALL")
+
+
 class Score:
     """How the main mission went, by this board's own clock. The can's clock starts again after a power cut, so it can't be the measure.
-    The flight begins with the first packet from the air and ends at the touchdown: the moment from which on the pressure no longer changes. The can itself
-    only says LANDED some ten seconds later. Every second in between counts once if a fresh pressure and air temperature arrived in it.
+    The flight goes from the launch to the touchdown, and every second of it counts once if a fresh pressure and air temperature arrived in it. Packets only come
+    every now and then, so the launch was somewhere between the last one from the pad and the first one from the air, and the touchdown between the last one
+    with a changing pressure and the first one without. All of these moments are tried. If they don't agree, the result says so. check_flight.py knows the two
+    moments from the can's log and says the same with a smaller range.
     Three things that belong apart: seconds covered (the main mission), packets that arrived (the radio), and the log in the can, which nobody knows yet."""
 
     LIKE_PA = 60.0                         # 5 m: this near to where it ended up, it lies on the ground
     FAR_MS = 5_000                         # nothing heard for this long before the first packet from the air: then the launch itself was missed
+    AIR_MS = 134                           # a packet arrives this long after it was made
 
     def __init__(self):
-        self.pad_ms = None                 # the last packet from the pad
+        self.pad = None                    # when the last packet from the pad was made, and how late the can may notice a launch
         self.clear()
 
     def clear(self):
         self.first_ms, self.seen = None, []     # seen: (ms since the first one, pressure or None, fresh pressure and temperature?) of every packet from the air
-        self.late = False                  # the first packet from the air came long after the last one from the pad: nobody knows when it was launched
+        self.start = None                  # the launch: (earliest, latest), in ms before the first packet from the air arrived. None: it was missed
         self.numbers, self.sent, self.got = None, 0, 0
 
     def count(self, n):
@@ -190,40 +246,42 @@ class Score:
         if d["state"] in (2, 3) or d["state"] == 0 and self.first_ms is not None:      # 0: the can has just restarted, in the air
             if self.first_ms is None:
                 self.first_ms = now_ms
-                self.late = self.pad_ms is None or time.ticks_diff(now_ms, self.pad_ms) > self.FAR_MS
+                if self.pad is not None and time.ticks_diff(now_ms, self.pad[0]) <= self.FAR_MS:
+                    self.start = time.ticks_diff(self.pad[0], now_ms) - self.pad[1], -self.AIR_MS
             self.count(d["pkt_num"])
-            at = time.ticks_diff(now_ms, self.first_ms)
             fresh = d["pressure_pa"] is not None and d["air_temp_c"] is not None
             if len(self.seen) < 600:       # eight minutes
-                self.seen.append((at, d["pressure_pa"], fresh))
+                self.seen.append((time.ticks_diff(now_ms, self.first_ms), d["pressure_pa"], fresh))
         elif d["state"] == 1:
-            self.pad_ms = now_ms
+            self.pad = time.ticks_add(now_ms, -self.AIR_MS), 500 if d["peak_accel_g"] is not None else 2_000      # without the accelerometer it has to climb first
             if self.first_ms is not None:
                 self.clear()               # it was only a knock
         elif d["state"] == 4 and self.first_ms is not None:
-            text = self.result(d)
+            text = self.result(d, time.ticks_diff(now_ms, self.first_ms))
             self.clear()
             return text
 
-    def result(self, d):
+    def result(self, d, at):
         """the text. Everything that isn't known is said, not guessed"""
-        end = self.seen[-1][0]
-        down = d["pressure_pa"]
-        touched = False
+        down, last, rest = d["pressure_pa"], None, at
         if down is not None:
-            for at, p, _ in reversed(self.seen):       # back to the first packet from which on it lay where it lies now
+            for t, p, _ in reversed(self.seen):        # back to the last packet that was made while it still fell
                 if p is not None and abs(p - down) > self.LIKE_PA:
+                    last = t
                     break
-                end, touched = at, touched or p is not None
-        total = end // 1000 + 1
-        good = len(set(at // 1000 for at, _, fresh in self.seen if fresh and at <= end))
-        text = "# MAIN MISSION: %d of %d seconds from the %s to the %s have a fresh pressure and temperature (%d %%, 80 are needed)" % (
-            good, total, "first packet from the air" if self.late else "launch", "touchdown" if touched else "last packet from the air", 100 * good // total)
-        if self.late:
-            text += ". The launch was missed, so the share of the whole flight is not known"
-        elif not touched:
-            text += ". Without a pressure the touchdown is not known, and the end is a guess"
-        return text + "\n# RADIO: %d of %d packets from the air arrived (%d %%)\n# The log in the can is a third thing: check_flight.py says whether it is complete" % (self.got, self.sent, 100 * self.got // max(1, self.sent))
+                if p is not None:
+                    rest = t
+        radio = "\n# RADIO: %d of %d packets from the air arrived (%d %%)\n# The log in the can is a third thing: check_flight.py says whether it is complete" % (self.got, self.sent, 100 * self.got // max(1, self.sent))
+        heard = [t for t, _, fresh in self.seen if fresh]
+        if self.start is None or last is None:         # one end of the flight is missing: say what there is, but no verdict
+            end = self.seen[-1][0] if last is None else rest
+            good = len(set(t // 1000 for t in heard if t <= end))
+            return "# MAIN MISSION: %d of %d seconds from the %s to the %s have a fresh pressure and temperature. %s, so the share of the whole flight is not known" % (
+                good, end // 1000 + 1, "launch" if self.start else "first packet from the air", "last packet from the air" if last is None else "touchdown",
+                "The launch was missed" if self.start is None else "Without a pressure the touchdown is not known") + radio
+        worst, best = share(heard, self.start, (last - self.AIR_MS, rest - self.AIR_MS + 500))      # 500: on the last 5 m it already counts as down
+        return "# MAIN MISSION: about %d of %d seconds from the launch to the touchdown have a fresh pressure and temperature. %s" % (
+            (worst[0] + best[0] + 1) // 2, (worst[1] + best[1] + 1) // 2, verdict(worst, best)) + radio
 
 
 class Tally:
@@ -279,6 +337,7 @@ def main():
     asked = False                              # somebody typed f
     hinted = False
     beacon_ms = None                           # when the last beacon came in
+    latest = None                              # the newest packet
     keys = select.poll()
     keys.register(sys.stdin, select.POLLIN)
     heard_ms = turn_ms = checked_ms = time.ticks_ms()
@@ -286,6 +345,8 @@ def main():
         key = sys.stdin.read(1) if keys.poll(0) else ""
         if key in ("c", "C"):
             print(tally.begin())
+        elif key in ("g", "G"):
+            print(last_look(latest, time.ticks_diff(time.ticks_ms(), heard_ms)))
         elif key in ("f", "F") and not asked:
             asked = True
             print("# looking for the slow beacon too, whenever nothing else comes in")
@@ -329,23 +390,19 @@ def main():
                 crc_errors += 1
                 print(f"# CRC/LEN ERROR (count={crc_errors}, len={len(raw_bytes)}, RSSI={rssi_dbm})")
             else:
-                line = csv_line(decoded, rssi_dbm, snr_db)
+                line = csv_line(decoded, rssi_dbm, snr_db, now_ms)
                 print(line)                    # first the laptop, then this board's own copies
                 for c in copies:
                     c.write(line)
                 heard_ms = turn_ms = now_ms
+                latest = decoded
                 hinted = False
                 last_state, health = decoded["state"], decoded["health"]
                 if health != last_health:
                     print("# WRONG: " + "; ".join(words(health)) if health else "# ALL WELL")
                 if last_state == 1 and (said_ready_ms is None or health != last_health or decoded["locked"] != last_locked or time.ticks_diff(now_ms, said_ready_ms) > 30_000):
                     said_ready_ms = now_ms
-                    bad = words(health) + (["battery at %d mV: charge it" % decoded["battery_mv"]] if decoded["battery_mv"] < LOW_MV else [])
-                    if not decoded["locked"]:
-                        bad.append("the servo hasn't locked the legs yet. Keep the can still")
-                    g = decoded["peak_accel_g"]
-                    if g is not None and not 0.6 < g < 1.6:
-                        bad.append("accelerometer says %.1f g. If the can stands still: switch it off, stand it upright, switch it on" % g)
+                    bad = not_ready(decoded)
                     print("# NOT READY: " + "; ".join(bad) if bad else "# READY")
                 last_health, last_locked = health, decoded["locked"]
                 try:                           # sums may go wrong, receiving may not

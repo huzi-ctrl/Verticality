@@ -71,10 +71,14 @@ def supply(t):
         return
     calm, low, _ = swing(60)
     t.inside("battery gives way while it starts", (calm - low) * 1000, 10, 400, "mV", "%.2f V at the lowest. Under 10: the servo gets no power. Over 400: battery nearly dead, thin wires or a bad joint" % low, 0)
-    dip = b.rail_dip(lambda: b.servo_go(120), 8000)
+    time.sleep_ms(300)
+    b.servo_go(120, power=False)                # the signal is there already. Its power comes in the middle of the readings
+    dip = b.rail_dip((b.SERVO_POWER, 1), 20000)
     time.sleep_ms(600)
-    jump = b.rail_jump(b.servo_off, 4000)
-    t.inside("3.3 V while it starts", dip, 0, 250, "mV dip", "the radio and sensors feel this. C22, C12, U3", 0)
+    jump = b.rail_jump((b.SERVO_POWER, 0), 4000)
+    b.servo_off()
+    full = b.battery() > 3.8                    # with a full battery 250 mV less leaves enough room for an empty one
+    t.inside("3.3 V while it starts", dip, 0, 250 if full else 500, "mV dip", "the radio and sensors feel this. C22, C12, U3. Or the servo has a big capacitor of its own, which is empty at that moment: then try the other servo", 0)
     t.inside("3.3 V when it stops", jump, 0, 250, "mV jump", "C12 or U3", 0)
 
 

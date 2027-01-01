@@ -1,5 +1,5 @@
 """
-Runs on the PC, not on the board. Writes the checksums of the known flight code into test 9 and test 11, so that they notice a wrong, old or changed file.
+Runs on the PC, not on the board. Writes the checksums of the known flight code into tests 9, 9b and 11, so that they notice a wrong, old or changed file.
 
     python stamp.py            after every change of the flight code, once RevE/firmware/manifest.txt is new
     python stamp.py --check    only looks whether everything fits together
@@ -15,7 +15,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLIGHT = os.path.dirname(HERE)
 FILES = ("main.py", "parts.py", "sensors.py", "settings.py", "sx1278.py")
-TESTS = ("test_9_flight.py", "test_11_launch_day.py")
+TESTS = ("test_9_flight.py", "test_9b_watchdog_knock.py", "test_11_launch_day.py")
 
 
 def text(path):

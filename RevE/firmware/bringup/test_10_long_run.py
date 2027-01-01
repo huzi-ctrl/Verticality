@@ -9,6 +9,7 @@ Save it on the board under the name main.py (keep the flight code's main.py on t
   - The heater holds vial A at 22 C, as in flight. It goes off above 30 C, without a thermistor and below 3.52 V. It never goes on before test 5 was done.
 shake_g is the force on top of lying still, so a quiet board shows about 0.2. Directions are the can's own when it stands upright: up is the push of a launch.
 The green light blinks once a line, and stays on when the time is over. Then, or at any time before, press Stop in Thonny: the board is free for the next test.
+If it blinks quickly for 10 s right after switch-on, old logs take up so much room that the new ones would stop before the end: copy them to the PC and delete them.
 SEND: set it to True only if the antenna is clipped on.
 """
 import math
@@ -20,6 +21,7 @@ import machine
 import bench as b
 
 HOURS, EVERY_S = 3.5, 10
+KB_AN_HOUR = 190            # both logs together
 SEND = False
 TARGET_C = 22.0
 OVER_G = 5.0
@@ -105,6 +107,11 @@ def main():
     put("restarts.csv", "%s,%s,%.2f V" % (b.stamp(), why, b.battery()))
     if not b.two_resistors():
         put("restarts.csv", "the heater stays off: test 5 comes first")
+    if b.free_kb() < b.KEEP_FREE_KB + HOURS * KB_AN_HOUR:
+        put("restarts.csv", "%s,only %d KB free: the logs will stop before the %g hours are over. Delete old ones,%.2f V" % (b.stamp(), b.free_kb(), HOURS, b.battery()))
+        for _ in range(100):
+            led.toggle()
+            time.sleep_ms(100)
     print("long run:", why, "- Stop in Thonny ends it")
     time.sleep(5)
     acc, press, radio, eyes = b.Accel(), b.Pressure(), b.Radio(), {}

@@ -270,7 +270,7 @@ class Adxl:
 
 class Radio:
     """SX1278. A packet only counts as right if it leaves in LoRa, on the right channel, at the right power and speed"""
-    POWER_UP = {0x01: 0x09, 0x06: 0x6c, 0x07: 0x80, 0x08: 0, 0x09: 0x4f, 0x0B: 0x2B, 0x0C: 0x20, 0x0E: 0x80, 0x0F: 0, 0x1d: 0x72, 0x1e: 0x70, 0x20: 0, 0x21: 8, 0x26: 0, 0x39: 0x12, 0x42: 0x12, 0x4D: 0x84}
+    POWER_UP = {0x01: 0x09, 0x06: 0x6c, 0x07: 0x80, 0x08: 0, 0x09: 0x4f, 0x0B: 0x2B, 0x0C: 0x20, 0x0E: 0x80, 0x0F: 0, 0x1d: 0x72, 0x1e: 0x70, 0x20: 0, 0x21: 8, 0x22: 1, 0x26: 0, 0x39: 0x12, 0x42: 0x12, 0x4D: 0x84}
     def __init__(s, w): s.w = w; s.tx, s.air = -1e9, 134.; s.reset()
     def reset(s): s.r = dict(s.POWER_UP); s.fifo = bytearray(256); s.since = s.w.T
     def wake(s):
@@ -281,6 +281,7 @@ class Radio:
         if r == 0: p = s.r.get(0x0D, 0); s.fifo[p:p + len(data)] = data; return
         if r == 8 and s.w.when('bad_lsb') or r in (6, 7, 8) and s.w.when('bad_freq'): return
         s.r[r] = data[0]; q = s.r
+        if r == 1 and data[0] & 7 != 3 and s.w.sent and s.w.T < s.tx + s.air: s.w.sent[-1]['air'] = s.air = s.w.T - s.tx          # stopped half-way
         if r == 1 and data[0] & 7 == 3:
             sf = q[0x1e] >> 4; n = q[0x22]; s.tx, s.air = s.w.T, air_ms(sf, n); s.w.sent.append(dict(t=s.w.T, sf=sf, data=bytes(s.fifo[:n]), air=s.air, right=bool(data[0] & 0x80 and q[0x1d] == 0x72 and (q[0x1e], q[0x26]) in ((0x84, 4), (0xc4, 12)) and abs((q[6] << 16 | q[7] << 8 | q[8]) - 0x6c4b33) <= 262 and q[9] == 0x88 and q[0x39] == 0x12)))
     def read(s, r, n):
@@ -311,7 +312,7 @@ class Tsl:
 
 def fly(case, c, seed=1, say=False):
     """one flight. Returns everything that happened"""
-    w = World(c, seed); w.sent, w.servo, w.heat, w.leak = [], [], [(0., 0.)], 0.; disk = {'flight_log.csv': b''}; chips, pins, mode = {}, {}, {}; settings = dict(HEATER_OHMS=30.); settings.update(c.get('settings', {})); boots, crash = [], None
+    w = World(c, seed); w.sent, w.servo, w.heat, w.leak, w.both = [], [], [(0., 0.)], 0., 0.; disk = {'flight_log.csv': b''}; chips, pins, mode = {}, {}, {}; settings = dict(HEATER_OHMS=30.); settings.update(c.get('settings', {})); boots, crash = [], None
     if 'record' in c: disk['flew'] = sealed(c['record'])
     if 'rawrecord' in c: disk['flew'] = c['rawrecord'].encode()
     if 'oldlog' in c: disk['flight_log.csv'] = old_log(**c['oldlog'])
@@ -323,6 +324,7 @@ def fly(case, c, seed=1, say=False):
         if w.cuts and w.T > w.cuts[0][0]: t, gap = w.cuts.pop(0); w.T = t + gap; raise Reboot('power cut')
         if w.T > w.end: raise Stop
         if not pins.get(9) and mode.get(10) == 'pwm': w.leak += ms
+        if pins.get(9): on, v = w.heat[-1]; w.both += max(0., w.T - max(on, w.T - ms)) if v > 0 else max(0., min(on, w.T) - (w.T - ms)) if len(w.heat) > 1 and w.heat[-2][1] > 0 else 0.
     time.sleep_ms = tick; time.sleep_us = lambda us: tick(us / 1000); time.sleep = lambda s: tick(1000 * s); time.ticks_ms = lambda: int(w.T - w.boot); time.ticks_diff = lambda a, b: a - b; time.ticks_add = lambda a, b: a + b
 
     class Pin:
@@ -358,7 +360,7 @@ def fly(case, c, seed=1, say=False):
         def __init__(s, p): s.n = p.n; mode[s.n] = 'pwm'
         def freq(s, *a): pass
         def deinit(s): mode[s.n] = 'in'
-        def duty_u16(s, v): w.heat.append((w.T, v / 655.35))
+        def duty_u16(s, v): w.heat.append((math.floor(w.T) + 1., v / 655.35))         # the chip only takes a new value over at the end of its period, 1 ms at 1 kHz
         def duty_ns(s, v):
             assert mode[s.n] == 'pwm', 'this PWM has lost its pin'
             if v: w.servo.append((w.T, round((v / 1000 - 500) / 2000 * 180, 1), pins.get(9, 0)))
@@ -431,7 +433,7 @@ def look(r):
     """the numbers and the requirements that were missed"""
     w, c, st, gs = r['w'], r['c'], r['st'], r['gs']; t = lambda ms: round(w.t(ms), 2); miss = []; need = c.get('need', 'open'); REL, LOCK = st.SERVO_RELEASE_DEG, st.SERVO_LOCK_DEG
     opened = next((q[0] for q in w.servo if abs(q[1] - REL) < 1), None); o = None if opened is None else w.t(opened); lift, land = w.lift, w.lift + 1000 * w.land_t; cut = bool(r['boots'])
-    packets = [(q['t'], q, *gs.decode_telemetry_frame(q['data'])) for q in w.sent if q['sf'] == 8]; beacons = [q for q in w.sent if q['sf'] == 12]
+    packets = [(q['t'], q, *gs.decode_telemetry_frame(q['data'])) for q in w.sent if q['sf'] == 8 and q['air'] > 20]; beacons = [q for q in w.sent if q['sf'] == 12]
     r['gap_s'] = max([g for _, g in c.get('cuts', ())] or [0]); names = []
     for ms, _, d, ok in packets:
         if ok and (not names or names[-1][1] != d['state_name']): names.append((t(ms), d['state_name']))
@@ -439,6 +441,7 @@ def look(r):
     if r['crash']: miss.append('PROGRAM STOPPED at %.1f s: %s' % r['crash'])
     if any(not q[2] for q in w.servo): miss.append('servo told to move without power')
     if w.leak > 5: miss.append('servo fed through its signal wire for %.0f ms' % w.leak)
+    if w.both > .01: miss.append('heater and servo on together for %.1f ms' % w.both)
     if not all(ok for *_, ok in packets): miss.append('a packet with a wrong checksum')
     # the air: never more than a tenth of any hour, and always with the right settings
     s, a, most = 0., 0, 0.
@@ -447,7 +450,7 @@ def look(r):
         while w.sent[a]['t'] < q['t'] - 3.6e6: s -= w.sent[a]['air']; a += 1
         most = max(most, s / 3.6e6)
     if most > .10: miss.append('on the air for %.1f %% of an hour' % (100 * most))
-    wrong = sum(not q['right'] for q in w.sent)
+    wrong = sum(not q['right'] and q['air'] > 20 for q in w.sent)             # one that is stopped within milliseconds is no packet
     if wrong: miss.append('%d packets with wrong radio settings' % wrong)
     # the legs
     short = False
@@ -467,7 +470,7 @@ def look(r):
         if o < 0: miss.append('LEGS OPENED ON THE PAD at %+.1f s' % o)
         elif after < 2.9: miss.append('legs opened %.1f s after the top, still in the rocket' % after)
         elif o > w.land_t - 1 and need != 'maybe' and not short: miss.append('legs opened too late, %.1f s before landing' % (w.land_t - o))
-        elif h > st.RELEASE_M + (6 if need == 'open' else 25) and after < (4.5 if c.get('spin') and any(k in c for k in ('no_bmp', 'stuck')) else 14.) and need != 'maybe': miss.append('legs opened too high: %.0f m, %.1f s after the top' % (h, after))
+        elif h > st.RELEASE_M + (6 if need == 'open' else 25) and after < (4.5 if c.get('spin') and any(k in c for k in ('no_bmp', 'stuck')) else 14.5) and need != 'maybe': miss.append('legs opened too high: %.0f m, %.1f s after the top' % (h, after))
     locks = [q[0] for q in w.servo if abs(q[1] - LOCK) < 1]
     if not w.ground and any(lift < q < land for q in locks): miss.append('LEGS LOCKED IN THE AIR at %.1f s' % w.t(next(q for q in locks if lift < q < land)))
     if not locks and not (any(k in c for k in ('no_bmp', 'stuck')) and any(k in c for k in ('no_acc', 'acc_stuck', 'oldlog', 'hands'))) and not ('record' in c and 'hands' in c and ('dip' in c or 'press' in c)): miss.append('legs never locked')          # with both dead nobody knows where it is. And with the record of a flight, restless, and a pressure that says it moves, it has to take it for a flight

@@ -19,24 +19,68 @@ def heard(r, lose, rng):
     return [(int(q['t'] + q['air']) + 5_000_000, q['data']) for q in r['w'].sent if q['sf'] == 8 and rng.random() >= lose]
 
 
+def truth(w, gs, q):
+    """(seconds with a fresh pressure and temperature, seconds in all), from the true launch to the true touchdown, by when the packets arrived"""
+    at = [w.t(ms - 5_000_000) for ms, raw in q for d in [gs.decode_telemetry_frame(raw)[0]] if d['pressure_pa'] is not None and d['air_temp_c'] is not None]
+    return len({int(t) for t in at if 0 <= t <= w.land_t}), int(w.land_t) + 1
+
+
+def live(gs, q):
+    s, said = gs.Score(), None
+    for ms, raw in q: said = s.add(gs.decode_telemetry_frame(raw)[0], ms) or said
+    return said
+
+
+def says(text):
+    """+1 met, 0 not met, None: no verdict"""
+    return None if not text or 'TOO CLOSE' in text else 0 if 'NOT MET' in text else 1 if ': MET' in text else None
+
+
 def scores():
-    for name, c, lose in (('normal', {}, 0.), ('normal, 15 % lost', {}, .15), ('normal, 60 % lost', {}, .6), ('30 s on the pad, cut at 12 s', dict(wait=30, cuts=[(12, 1)]), 0.), ('31 s on the pad, cut at 12 s', dict(wait=31, cuts=[(12, 1)]), 0.),
-                          ('60 s on the pad, cut at 12 s', dict(wait=60, cuts=[(12, 1)]), .1), ('two cuts', dict(wait=31, cuts=[(9, 1), (26, 2)]), .1), ('pressure sensor dies in flight', dict(no_bmp=(9, F.EVER), after=70), 0.),
-                          ('no pressure sensor', dict(no_bmp=(-F.EVER, F.EVER), after=70), 0.), ('only a knock', dict(ground=1, pulls=[(0, .3, 5.)]), 0.), ('radio quiet until the descent', {}, 'late')):
-        r = F.fly('x', c); w, gs = r['w'], r['gs']; rng = random.Random(4); time.ticks_diff = lambda a, b: a - b
-        q = heard(r, 0. if lose == 'late' else lose, rng); q = [x for x in q if lose != 'late' or not w.lift - 9000 < x[0] - 5_000_000 < w.lift + 12_000]; s, said, crash = gs.Score(), None, None
-        for ms, raw in q:
-            d, ok = gs.decode_telemetry_frame(raw)
-            try: said = s.add(d, ms) or said
-            except Exception as e: crash = repr(e)
-        first = min([w.t(ms - 5_000_000) for ms, raw in q if gs.decode_telemetry_frame(raw)[0]['state'] in (2, 3)] or [0]); lo = 0 if lose != 'late' else first
-        true_s = {int(w.t(ms - 5_000_000) - lo) for ms, raw in q for d in [gs.decode_telemetry_frame(raw)[0]] if lo <= w.t(ms - 5_000_000) <= w.land_t and d['pressure_pa'] is not None and d['air_temp_c'] is not None and d['state'] in (0, 2, 3)}
-        m = re.search(r'MISSION: (\d+) of (\d+) seconds', said or ''); out = tuple(map(int, m.groups())) if m else None; long = w.land_t - lo if w.land_t < 1e6 else 0
-        if c.get('ground'): check('score, ' + name, crash is None and said is None, 'nothing to say'); continue
-        known = out is not None and out[0] <= out[1] and abs(out[0] - len(true_s)) <= 3 and (abs(out[1] - long) <= 3 or 'guess' in said)
-        check('score, ' + name, crash is None and known, '%s, true: %d of %.0f s%s' % (out, len(true_s), long, crash or ''))
+    time.ticks_diff = lambda a, b: a - b; time.ticks_add = lambda a, b: a + b
+    for name, c, lose, want in (('normal', {}, 0., 1), ('normal, 15 % lost', {}, .15, None), ('normal, 60 % lost, and the launch with them', {}, .6, 'no'), ('30 s on the pad, cut at 12 s', dict(wait=30, cuts=[(12, 1)]), 0., None), ('31 s on the pad, cut at 12 s', dict(wait=31, cuts=[(12, 1)]), 0., None),
+                                ('two cuts', dict(wait=31, cuts=[(9, 1), (26, 2)]), .1, None), ('pressure sensor dies in flight', dict(no_bmp=(9, F.EVER), after=70), 0., 'no'), ('no pressure sensor', dict(no_bmp=(-F.EVER, F.EVER), after=70), 0., 'no'), ('only a knock', dict(ground=1, pulls=[(0, .3, 5.)]), 0., 'silent'), ('radio quiet until the descent', {}, 'late', 'no')):
+        r = F.fly('x', c); w, gs = r['w'], r['gs']; q = heard(r, 0. if lose == 'late' else lose, random.Random(4)); q = [x for x in q if lose != 'late' or not w.lift - 9000 < x[0] - 5_000_000 < w.lift + 12_000]; time.ticks_diff = lambda a, b: a - b; time.ticks_add = lambda a, b: a + b
+        said, crash = None, ''
+        try: said = live(gs, q)
+        except Exception as e: crash = repr(e)
+        if want == 'silent': check('score, ' + name, not crash and said is None, 'nothing to say'); continue
+        good, total = truth(w, gs, q); real = int(good * 100 >= 80 * total); v = says(said)
+        ok = not crash and said is not None and ('not known' in said and v is None if want == 'no' else v in (None, real) and (want is None or v == want))
+        check('score, ' + name, ok, '%s | true: %d of %d%s' % ((said or '').split('\n')[0][16:130], good, total, crash))
+
+
+def same_answer():
+    """a hundred ways of losing packets, with and without a power cut: neither the ground station nor check_flight.py may ever give a wrong verdict, and both may only differ in
+    how sure they are"""
+    import check_flight as C, contextlib, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        for name, c in (('everything works', {}), ('power cut at 12 s', dict(cuts=[(12, 1)])), ('power cut at 24 s, and no accelerometer', dict(cuts=[(24, 2)], no_acc=(-F.EVER, F.EVER)))):
+            r = F.fly('x', c); w, gs = r['w'], r['gs']; a, b = os.path.join(d, 'can.csv'), os.path.join(d, 'laptop.csv'); open(a, 'wb').write(r['disk']['flight_log.csv']); n = dict(live=[0, 0, 0], later=[0, 0, 0]); cross = 0
+            for seed in range(100):
+                q = heard(r, .05 + .25 * seed / 100, random.Random(seed)); good, total = truth(w, gs, q); real = int(good * 100 >= 80 * total)
+                with open(b, 'w') as f:
+                    f.write(gs.CSV_HEAD + ',laptop_time\n'); [f.write(gs.csv_line(gs.decode_telemetry_frame(raw)[0], -80, 9., ms) + ',12:00:00\n') for ms, raw in q]
+                time.ticks_diff = lambda a_, b_: a_ - b_; time.ticks_add = lambda a_, b_: a_ + b_; one = says(live(gs, q))
+                with contextlib.redirect_stdout(io.StringIO()): two = says(next((l for l in C.main([a, b])[1] if '80 are needed' in l), ''))
+                for k, v in (('live', one), ('later', two)): n[k][2 if v is None else int(v != real)] += 1
+                cross += None not in (one, two) and one != two
+            check('a hundred losses, ' + name, n['live'][1] == n['later'][1] == cross == 0 and n['later'][2] <= (60 if 'no_acc' in c else 40), 'live: %d right, %d wrong, %d too close. Later: %d, %d, %d' % (*n['live'], *n['later']))
+
+
+def tally():
     r = F.fly('x', {}); gs = r['gs']; t = gs.Tally(); rng = random.Random(1); t.begin(); got = [n for n in range(65520, 65640) if rng.random() > .1]; said = [x for n in got for x in [t.add(n & 0xFFFF)] if x]
     first = got[0]; true = len([n for n in got if n - first < 50]); check('count of 50, across the turn of the counter', said and '%d of 50' % true in said[0], said and said[0][:50])
+
+
+def go():
+    """the last look before loading: GO only if every single thing is right"""
+    r = F.fly('x', dict(ground=1, last=-5)); gs = r['gs']; d = [gs.decode_telemetry_frame(q['data'])[0] for q in r['w'].sent][-1]; d.update(chamber_a_c=22.1, battery_mv=4080)
+    check('last look: everything right', gs.last_look(d, 500).startswith('# GO'), gs.last_look(d, 500))
+    for name, age, c in (('vial A 20.9 C', 500, dict(chamber_a_c=20.9)), ('vial A 23.1 C', 500, dict(chamber_a_c=23.1)), ('vial A not read', 500, dict(chamber_a_c=None)), ('battery 3.85 V', 500, dict(battery_mv=3850)), ('legs not locked', 500, dict(locked=False)),
+                         ('one fault', 500, dict(health=32)), ('1.9 g', 500, dict(peak_accel_g=1.9)), ('still in the self-test', 500, dict(state=0, state_name='SELF_TEST')), ('nothing heard for 11 s', 11_000, {})):
+        check('last look: ' + name, gs.last_look(dict(d, **c), age).startswith('# NO GO'), gs.last_look(dict(d, **c), age)[:70])
+    check('last look: never heard', gs.last_look(None, 0).startswith('# NO GO'))
 
 
 class Broken:
@@ -149,14 +193,14 @@ def after_the_flight():
             with open(b, 'w') as f:
                 f.write(gs.CSV_HEAD + ',laptop_time\n# READY\n')
                 for q in w.sent:
-                    if q['sf'] == 8 and rng.random() > .1: f.write(gs.csv_line(gs.decode_telemetry_frame(q['data'])[0], -80, 9.) + ',12:00:00\n'); got.append(w.t(q['t']))
+                    if q['sf'] == 8 and rng.random() > .1: f.write(gs.csv_line(gs.decode_telemetry_frame(q['data'])[0], -80, 9., int(q['t'] + q['air']) + 5_000_000) + ',12:00:00\n'); got.append(w.t(q['t'] + q['air']))
             with contextlib.redirect_stdout(io.StringIO()): code, out = C.main([a, b])
-            t = '\n'.join(out); m = re.search(r'arrived in (\d+) of (\d+) seconds', t); lost = c.get('cuts', [(0, 0)])[0][1] + 4.6 if c.get('cuts') else 0
+            t = '\n'.join(out); m = re.search(r'about (\d+) of (\d+) seconds', t); lost = bool(c.get('cuts'))
             if c.get('ground'): check('evaluation, ' + name, 'No flight in this log' in t); continue
-            secs = len({int(x) for x in got if 0 <= x <= w.land_t}); ok = m and abs(int(m[1]) - secs) <= 3 and abs(int(m[2]) + lost - w.land_t) <= 3
+            secs = len({int(x) for x in got if 0 <= x <= w.land_t}); ok = m and abs(int(m[1]) - secs) <= 1 and abs(int(m[2]) - w.land_t) <= 2
             check('evaluation, ' + name, ok and ('the power failed about 1' in t) == bool(lost) and ('NOT complete' in t) == bool(lost) and 'The servo was told to open the legs' in t, '%s of %s seconds, true: %d of %.0f' % (m and m[1], m and m[2], secs, w.land_t))
 
 
 if __name__ == '__main__':
-    scores(); laptop(); copies(); budget(); cutoff(); after_the_flight()
+    scores(); same_answer(); tally(); go(); laptop(); copies(); budget(); cutoff(); after_the_flight()
     print('%d wrong' % len(bad)); sys.exit(1 if bad else 0)

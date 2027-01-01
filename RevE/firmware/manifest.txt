@@ -1,5 +1,5 @@
-5054852973c66c76  main.py
-2b95e351d072622f  parts.py
+e2f197aac88229a7  main.py
+21e8f85c6af05113  parts.py
 06e210b33e74f272  sensors.py
 68f980d14c888169  sx1278.py
-a2c0483b7c27bbc1  settings.py
+285a9fe8cea2c834  settings.py

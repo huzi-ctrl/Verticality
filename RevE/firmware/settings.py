@@ -10,7 +10,7 @@ LORA_CHANNEL = 0           # 0 to 4, see LORA_CHANNELS_MHZ. The can and the grou
 SERVO_OUT_DEG = 90.0       # servo angle at which the arm points straight out at the ring. Measure it with servo_cal.py
 SERVO_DIR = -1             # +1 if the angle has to go UP to let the legs go, -1 if it has to go down. servo_cal.py again
 HEATER_OHMS = 0.0          # measure across the heater's two wires with a multimeter and type it in. Two 15 ohm resistors in a row read about 30.
-                           # Below 28 or above 31.5 the heater stays off: a single resistor gets hot enough to soften the core, and with
+                           # Below 28 or above 31 the heater stays off: a single resistor gets hot enough to soften the core, and with
                            # more ohms vial A gets too cold on a cold day. Then take two others out of the ten. Measure again after every repair
 BATTERY_SCALE = 0.0        # what your multimeter says between TP3 and TP2, divided by what the board says at the same moment. Bench test 1 works it out.
                            # 0: not measured. The heater then goes off 0.09 V earlier, to be on the safe side
@@ -65,8 +65,11 @@ LANDED_MS = 180_000        # this long after the top it must be down, whatever t
 BLIND_LANDED_MS = 60_000   # ... and this long after it if the sensor says nothing at all, or longer if it must have gone very high
 FLOAT_MS = 600             # after a restart: weightless for this long shows that it flies
 STILL_G = 0.02             # it stands: the pull, averaged over 0.2 s, has changed by less than this for 3 s. Under a parachute it never keeps that still
+ZERO_G = 0.35              # switched on: four looks at each axis within 0.3 s have to agree this well, or it is being moved and the zero has to wait. The chip's
+                           # own noise makes them differ by 0.1, and by 0.2 once in 40 times
 ROUGH_STILL_G = 0.075      # the same from single looks, while the accelerometer is recording knocks
 WATCH_M = 60.0             # restarted in mid-air below this height: the accelerometer records the landing instead of watching how the can hangs
+LOST_M = 200.0             # after a restart: this much lower than in the log's last line, and the record is from another flight. Under the parachute that takes 16 s
 MOVING_MPS = 5.0           # switched on while going up or down faster than this: the power came back in mid-air
 SHOCK_G = 30.0             # a knock harder than this is recorded in full. Above the launch (20 g at most), well below any landing
 SAVE_ALL_M = 50.0          # coming down below this height every line of the log is saved at once, before that once a second. The heater goes off too:
@@ -86,7 +89,7 @@ SERVO_LOCK_DEG = SERVO_OUT_DEG - SERVO_DIR * 40.0      # 130 as it stands
 SERVO_RELEASE_DEG = SERVO_OUT_DEG + SERVO_DIR * 60.0   # 30 as it stands
 assert 0.0 <= SERVO_LOCK_DEG <= 180.0 and 0.0 <= SERVO_RELEASE_DEG <= 180.0, "servo angles outside MG90S travel"
 SERVO_MS = 700             # how long the servo gets power for one swing
-HEATER_OHMS_MIN, HEATER_OHMS_MAX = 28.0, 31.5
+HEATER_OHMS_MIN, HEATER_OHMS_MAX = 28.0, 31.0
 HEATER_MAX_PCT = 100.0 if HEATER_OHMS_MIN <= HEATER_OHMS <= HEATER_OHMS_MAX else 0.0
 HEATER_OFF_V = 3.52 if BATTERY_SCALE else 3.61         # heater off below this, so that the cell stays above 3.50 V. R15 and R16 can be 1 % off and the 3.3 V, the
 HEATER_ON_V = HEATER_OFF_V + 0.10                      # board's ruler, 2 %: together 0.11 V, unless the scale has been measured. On again only above this

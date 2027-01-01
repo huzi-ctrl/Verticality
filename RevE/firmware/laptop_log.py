@@ -7,7 +7,7 @@ It needs Python and one package:  pip install pyserial
 
 The file is called ground_<date>_<time>.csv. Every line is saved the moment it arrives. If the cable falls out, plug it in again: the same file goes on.
 What came in meanwhile is in the board's own two copies. If the disk is full, it says so, keeps everything in memory and saves it once there is room.
-Type f and Enter to make the ground station look for the slow beacon, or c and Enter to count the next 50 packets, just as in Thonny. Close Thonny first, only one program can use the port. Ctrl-C ends it.
+Type f and Enter to make the ground station look for the slow beacon, c and Enter to count the next 50 packets, or g and Enter for the last GO or NO GO before loading, just as in Thonny. Close Thonny first, only one program can use the port. Ctrl-C ends it.
 """
 import sys
 import threading

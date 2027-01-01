@@ -1,16 +1,20 @@
 """
-TEST 5b, the switch and both supply lines at full load. Do it right after test 1, once more after test 1b (a hundred switch-ons), and at the very end.
+TEST 5b, the switch and both supply lines at full load. Three times: right after test 1, once more after test 1b (a hundred switch-ons), and at the very end,
+when nothing but the launch is still to come. Launch day asks for all three.
 
 You need THE LOAD: three of the spare 15 ohm resistors side by side, their legs twisted together at both ends. That is 5 ohms. At 4 V it draws 0.8 A,
 as much as a servo that is jammed. Push its two ends into the two big holes of R8, either way round. If the heater is on already, hold them onto the heater's two joints.
 It gets hot: three times 1 W for a few seconds. Hold it by the legs, and let nothing touch it that melts.
+Only if test 9b finds that your servo draws more than 0.8 A: do this test again with FOUR of them side by side, 3.75 ohms, 1.05 A.
 
 The maker rates the switch for 0.5 A at 24 V, for at least 8500 switchings, and promises 0.05 ohm or less for a new one. A jammed servo is a third more than that,
 for 0.7 s. What counts is the voltage lost at the contact: below 90 mV silver stays cool and hard, whatever flows.
+This test is about that heat and nothing else. The short surge of every switch-on is tried by test 1b, a hundred times, and the servo's own start by test 9b.
 
 A fully automatic multimeter can't show the few millivolts across a switch: it takes them for a resistance. So this test compares two ordinary voltages,
 before and behind the switch, and the board watches at the same time how far the battery gives way.
-Adds a line to switch.csv, so that the end can be compared with the beginning. If you have put in another switch meanwhile, say so when it asks.
+Adds a line to switch.csv: what the switch loses, and how many switch-ons and servo tests lie behind it. So the end can be compared with the beginning.
+If you have put in another switch meanwhile, say so when it asks.
 """
 import os
 import time
@@ -38,9 +42,10 @@ def the_load(t):
                     os.rename("/%s.csv" % n, "/" + b._new_file(n + "_old"))
             t.note("a new switch: this is its first time. Test 1b comes next, and it begins at 0 again")
     ohms = b.number("Meter across the load alone, before it goes onto the board: how many ohms?", 180)
-    t.check("the load is three resistors side by side", None if ohms is None else 4.6 <= ohms <= 5.5, "nobody measured" if ohms is None else "%.1f ohms   (4.6 to 5.5)" % ohms,
+    fine = ohms is not None and (4.6 <= ohms <= 5.5 or 3.4 <= ohms <= 4.2)
+    t.check("the load is three resistors side by side", None if ohms is None else fine, "nobody measured" if ohms is None else "%.1f ohms   (4.6 to 5.5, or 3.4 to 4.2 for four)" % ohms,
             "7.5: only two of them. 15: only one. 30: they are in a row")
-    if ohms is None or not 4.6 <= ohms <= 5.5:
+    if not fine:
         raise b.Stop("wrong load")
     kept["ohms"] = ohms
     if b.ask("Put the load onto R8. Nothing that melts or burns near it? Five short bursts now", 180) is None:
@@ -52,12 +57,12 @@ def both_rails(t):
     """The board alone, five times two seconds: what does the battery side do, what the 3.3 V?"""
     idle, means, low, dip, jump = b.battery(256), [], 9, 0, 0
     for _ in range(5):
-        dip = max(dip, b.rail_dip(lambda: load(1)))
+        dip = max(dip, b.rail_dip((b.HEATER, 1)))
         v, t0 = [], time.ticks_ms()
         while time.ticks_diff(time.ticks_ms(), t0) < 2000:
             v.append(b.battery(16))
             time.sleep_ms(4)
-        jump = max(jump, b.rail_jump(lambda: load(0)))
+        jump = max(jump, b.rail_jump((b.HEATER, 0)))
         low = min(low, min(v))
         means.append(sum(v[20:]) / len(v[20:]))
         time.sleep(1)
@@ -127,26 +132,22 @@ def touch(t):
 
 
 def compare(t):
-    """Against the first time, which was before the hundred switch-ons, 50 swings and all the rest"""
-    first = None
-    try:
-        with open("/switch.csv") as f:
-            f.readline()
-            first = [float(x) for x in f.readline().split(",")[1:]]
-    except (OSError, ValueError):
-        pass
+    """Against the first good time, which was before the hundred switch-ons, 50 swings and all the rest"""
     if None in (kept["sag"], kept["lost"]):
         t.check("written down", None)
         return
-    if first and len(first) == 4:
-        t.inside("worse than the first time by", kept["lost"] - first[2], -200, 30, "mV", "the switch is wearing out: use the second one", 0)
-        n = sum(line.startswith(("on,", "run")) for line in b.lines_of("starts.csv"))
+    good = b.switch_looks()
+    starts, servo = sum(line.startswith(("on,", "run")) for line in b.lines_of("starts.csv")), b.servo_tests()
+    if good:
+        t.inside("worse than the first time by", kept["lost"] - good[0][0], -200, 30, "mV", "the switch is wearing out: use the second one", 0)
+        n = starts - good[0][2]
         t.check("%d switch-ons in between" % MANY, True if n >= MANY else None, "%d counted" % n, "test 1b counts them")
+    new = "switch.csv" not in os.listdir("/")
     with open("/switch.csv", "a") as f:
-        if not first:
-            f.write("when,battery_gives_way_mV,rail_gives_way_mV,switch_loses_mV,load_ohms\n")
-        f.write("%s,%.0f,%.0f,%.0f,%.2f\n" % (b.stamp(), kept["sag"], kept["rail"], kept["lost"], kept["ohms"]))
-    t.check("written down", True, "switch.csv")
+        if new:
+            f.write("when,battery_gives_way_mV,rail_gives_way_mV,switch_loses_mV,load_ohms,starts,servo_tests,result\n")
+        f.write("%s,%.0f,%.0f,%.0f,%.2f,%d,%d,%s\n" % (b.stamp(), kept["sag"], kept["rail"], kept["lost"], kept["ohms"], starts, servo, "bad" if t.failed else "part" if t.skipped else "good"))
+    t.check("written down", True, "switch.csv, after %d switch-ons and %d servo tests" % (starts, servo))
     b.ask("Take the load off R8 now", 60)
 
 

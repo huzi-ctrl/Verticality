@@ -1,17 +1,21 @@
 """
-TEST 11, launch day: is the can ready to close? Takes a minute. Sends nothing, moves nothing.
-GO needs every single line to pass, and a complete PASS of every test before, made with exactly the flight code that is on the board now.
+TEST 11, launch day: is the can ready to close? Takes two minutes. Sends nothing, moves nothing.
+GO needs every single line to pass, and a complete PASS of every test before: made on this very board, with exactly the flight code and the servo numbers
+that are on it now, and with a mechanism that nobody has touched since.
+GO means that the can may be closed, and no more than that. One look is left, right before it goes into the rocket, and this test can't take it for you:
+type g on the ground station. It has to say GO as well, with vial A between 21 and 23 C.
 """
 import os
-import time
+import sys
 
 import bench as b
 
-KNOWN = {"main.py": "5054852973c66c76", "parts.py": "2b95e351d072622f", "sensors.py": "06e210b33e74f272", "settings.py": "a2c0483b7c27bbc1", "sx1278.py": "68f980d14c888169"}                  # written by stamp.py from ../manifest.txt: which files belong to the known flight code
+KNOWN = {"main.py": "e2f197aac88229a7", "parts.py": "21e8f85c6af05113", "sensors.py": "06e210b33e74f272", "settings.py": "285a9fe8cea2c834", "sx1278.py": "68f980d14c888169"}                  # written by stamp.py from ../manifest.txt: which files belong to the known flight code
 NEEDED = ["1_processor", "1b_starts", "2_accelerometer", "3_pressure", "4_radio", "5_heater", "5b_switch", "6_light", "7_servo", "8_everything"]
-WITH_THIS_BUILD = ["9 " + n for n in b.FLIGHTS] + ["9 motion shut", "9 motion open"]
-ALSO = ["9b_knock", "9b_heater", "9b_watchdog"]
+MOTION = ["9 motion shut", "9 motion open"]
+WITH_THIS_BUILD = ["9 " + n for n in b.FLIGHTS] + MOTION + ["9b_knock", "9b_servo", "9b_heater", "9b_watchdog"]
 OLD = ("flight_log.csv", "flew", "knock.bin", "dog.txt")
+MANY = 100                  # switch-ons between the first look at the switch and the next
 
 
 def chips(t):
@@ -27,8 +31,9 @@ def chips(t):
             t.check("light sensor " + n, b.Light(n).read(0x12)[0] == 0x50)
         except OSError:
             t.check("light sensor " + n, False, "nothing")
-    t.inside("vial A", b.thermistor(1), 5, 30, "C", digits=1)
-    t.inside("vial B", b.thermistor(2), 0, 30, "C", digits=1)
+    # only whether the two answer and make sense. Whether vial A is warm enough is the last look, see above
+    t.inside("thermistor A answers", b.thermistor(1), 5, 30, "C", digits=1)
+    t.inside("thermistor B answers", b.thermistor(2), 0, 30, "C", digits=1)
 
 
 def battery_full(t):
@@ -45,6 +50,18 @@ def files(t):
     old = [n for n in OLD if n in os.listdir("/")]
     t.check("no old flight on it", not old, " ".join(old), "copy flight_log.csv to the PC first, then delete these files")
     t.inside("free memory", b.free_kb(), 400, 20000, "KB", "delete old test logs", 0)
+
+
+def settings_load(t):
+    """settings.py checks itself as it is read in. With a servo angle that can't be, the flight code wouldn't even start. So let it judge"""
+    sys.modules.pop("settings", None)
+    try:
+        import settings as s
+        lock, free = s.SERVO_LOCK_DEG, s.SERVO_RELEASE_DEG
+    except Exception as e:                      # whatever it is, it would stop the flight code as well
+        t.check("settings.py loads", False, repr(e), "the flight code wouldn't start. Look at the numbers in part 1 of settings.py")
+        return
+    t.check("settings.py loads", 0 <= lock <= 180 and 0 <= free <= 180, "locks at %g degrees, lets go at %g" % (lock, free), "the servo only turns from 0 to 180 degrees")
 
 
 def b_text(name):
@@ -67,9 +84,13 @@ def battery_scale(t):
 
 
 def switch(t):
-    """It was measured before and after the hundred switch-ons, and again at the end"""
-    n = len(b.lines_of("switch.csv"))
-    t.check("the switch was measured again", n >= 2, "%d times" % n, "test 5b: after test 1b, and at the very end")
+    """Three good looks at it: before the hundred switch-ons, after them, and at the very end. switch.csv says how many switch-ons and servo tests lay behind each"""
+    good = b.switch_looks()
+    missing = "the first one"
+    if good:
+        later = [k for k, look in enumerate(good) if look[2] - good[0][2] >= MANY]
+        missing = "one after %d more switch-ons" % MANY if not later else "the one at the very end" if later[0] == len(good) - 1 else "one after the last servo test" if good[-1][3] != b.servo_tests() else ""
+    t.check("the switch was measured three times", not missing, "%d good ones" % len(good) + ("" if not missing else ". Missing: " + missing), "test 5b: before test 1b, after it, and when nothing but the launch is still to come")
 
 
 def heater(t):
@@ -80,14 +101,35 @@ def heater(t):
     b.heater_as_measured(t)
 
 
+def mechanism(t):
+    """No program can see whether somebody has put another arm on the servo since the legs were last watched"""
+    word, _, when = b.last_results().get("9 motion open", ("never run", "", ""))
+    if word != "PASS":
+        t.check("lock unchanged since the motion test", None, "there is no good motion test yet")
+        return
+    a = b.ask("The legs last opened and clicked in the motion test, %s. Has anybody changed the servo, its arm, the latch ring, the base or the shell since then? y or n" % when, 60)
+    same = None if not a or a[0] not in "yn" else a[0] == "n"
+    if same is False:
+        for n in MOTION:
+            b.keep(n, "FAIL", "", "something was changed on the lock afterwards")
+    t.check("lock unchanged since the motion test", same, a or "nobody answered", "the old PASS is deleted. Run test 9 with MODE = \"motion\" again")
+
+
 def history(t):
-    last, now = b.last_results(), b.build_id(KNOWN) if KNOWN else "no list"
-    word = lambda n: last.get(n, ("never run", ""))[0]
-    bad = ["%s (%s)" % (n, word(n)) for n in NEEDED + ALSO + WITH_THIS_BUILD if word(n) != "PASS"]
-    t.check("every test before ended in PASS", not bad, "; ".join(bad) if bad else "all %d" % len(NEEDED + ALSO + WITH_THIS_BUILD), "PART isn't enough: run them again to the end")
-    other = [n for n in WITH_THIS_BUILD if word(n) == "PASS" and last[n][1] != now]
-    t.check("the flights were flown with this flight code", not other, "with another version: " + "; ".join(other) if other else "build " + now, "the flight code has changed since: run test 9 again")
+    last, lines, end, need = {}, 0, "", NEEDED + WITH_THIS_BUILD
+    for _, name, word, made in b.history():
+        if name != t.name:                      # the lines of this very test don't count
+            last[name], lines, end = (word, made), lines + 1, word
+    t.check("results.csv is whole", end != b.CUT_OFF, "%d lines" % lines, "its last line was cut off. Run the last test again")
+    word = lambda n: last.get(n, ("never run on this board", ""))[0]
+    bad = ["%s (%s)" % (n, word(n)) for n in need if word(n) != "PASS"]
+    t.check("every test before ended in PASS", not bad, "; ".join(bad) if bad else "all %d" % len(need), "run them again to the end. PART isn't enough, and \"begun\" means that it never got there")
+    other = [n for n in WITH_THIS_BUILD if word(n) == "PASS" and last[n][1] != b.made_with(n, KNOWN)] if KNOWN else ["no list"]
+    t.check("made with this code and these numbers", not other, "not these: " + "; ".join(other) if other else "build " + b.build_id(KNOWN), "the flight code, a servo number or BATTERY_SCALE has changed since. Run them again")
 
 
 test = b.Test("11_launch_day", "ready to close the can?")
-print("\n   GO\n" if b.run(test, (chips, battery_full, files, battery_scale, heater, switch, history)) is True else "\n   NO GO\n")
+if b.run(test, (chips, battery_full, files, settings_load, battery_scale, heater, switch, mechanism, history)) is True:
+    print("\n   GO\n\n   The can may be closed. One look is left, right before it goes into the rocket: type g on the ground station.\n   It has to say GO, with vial A between 21.0 and 23.0 C. \"Nearly there\" is a no.\n")
+else:
+    print("\n   NO GO\n")
