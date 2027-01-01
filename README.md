@@ -16,9 +16,9 @@ Everything is in the folder [`RevE`](RevE).
 |---|---|
 | **To get going:** the whole way in twelve steps, with links to the right page of everything below | **[Basic guide](RevE/docs/Basic_guide.pdf)** (6 pages) |
 | To build it: print, solder, wire, antennas, put together | [Build guide](RevE/docs/Build_guide.pdf) (PDF, 48 pages) |
-| To test it: from the first solder joint to launch day, with tables to fill in | [Test guide](RevE/docs/Test_guide.pdf) (37 pages) |
+| To test it: from the first solder joint to launch day, with tables to fill in | [Test guide](RevE/docs/Test_guide.pdf) (38 pages) |
 | The odds, the simulations, the parts list, the risks | [Test report](RevE/docs/Rev_E_test_report.pdf) (46 pages). `RevE/docs/report/index.html` is the same with a 3D model: download the folder and open it in a browser. |
-| One number: a size, a pin, a setting, a rule | [Technical specification](RevE/docs/Rev_E_technical_specification.pdf) (23 pages) |
+| One number: a size, a pin, a setting, a rule | [Technical specification](RevE/docs/Rev_E_technical_specification.pdf) (24 pages) |
 | A drawing with sizes | [13 drawings](RevE/docs/Rev_E_drawings.pdf) |
 | Every wire, with colour and length | [Wiring](RevE/docs/Wiring.md) |
 | What was checked on the circuit board | [Board audit](RevE/docs/Board_audit.pdf) |
